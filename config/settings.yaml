@@ -1,0 +1,91 @@
+# Drone Security Agent - runtime settings.
+# Secrets (Telegram token, OpenAI key) live in .env, never here.
+
+mode: sim            # sim | tello | esp32 | replay
+mission: demo_patrol # file in config/missions/<name>.yaml
+scenario: full_demo  # sim only: scenario in config/scenarios.yaml
+
+clock:
+  sim_time_scale: 4.0   # sim runs 4x faster than wall clock; 1.0 for live hardware
+  tick_s: 0.25          # agent loop period (sim seconds)
+
+drone:
+  tello:
+    host: 192.168.10.1
+    video: true
+    command_timeout_s: 7
+  esp32:
+    # Unknown until the kit manual is checked. See docs/hardware/esp32.md
+    transport: udp
+    host: 192.168.4.1
+    port: 2390
+
+safety:
+  # Hard limits enforced by SafetyGuard. The agent can never exceed these.
+  max_move_cm: 100          # longest single translation
+  min_move_cm: 20           # Tello minimum
+  max_rotate_deg: 180
+  max_altitude_cm: 180
+  max_path_cm: 600          # total translation per mission
+  min_battery_takeoff: 40   # %
+  battery_return: 25        # % -> RETURN_TO_BASE
+  battery_land_now: 15      # % -> land where it is
+  link_timeout_s: 3.0       # no telemetry for this long -> EMERGENCY (land)
+  max_mission_s: 300
+  operator_ack_timeout_s: 20  # WAIT_FOR_OPERATOR gives up and continues after this
+
+vision:
+  model: yolo11n.pt          # downloaded by ultralytics on first run
+  confidence: 0.45
+  tracker: bytetrack.yaml
+  imgsz: 640
+  process_every_n_frames: 2
+  aruco_dict: DICT_4X4_50
+
+risk:
+  # Weighted, explainable scoring. Score is clamped to 0..100.
+  weights:
+    person_present: 15
+    confidence: 10          # x detection confidence
+    restricted_zone: 30
+    unverified: 15
+    unregistered_marker: 30
+    authorized: -45
+    dwell_per_s: 2.0        # per second of dwell
+    dwell_cap: 25
+    persistence_min_frames: 3   # tracks younger than this are ignored (flicker filter)
+  thresholds:
+    observation: 1
+    warning: 40
+    incident: 70
+
+adapt:
+  # Bounded, logged adaptation from operator feedback.
+  priority_min: 0.5
+  priority_max: 2.0
+  confirm_priority_step: 0.25
+  dismiss_priority_step: -0.15
+  dismiss_threshold_step: 5     # incident threshold raised per false positive
+  threshold_offset_max: 15
+  base_scan_s: 6                # scan_s = base_scan_s * priority (unless checkpoint overrides)
+
+notify:
+  console: true
+  alarm: true                   # laptop beep / buzzer
+  telegram: true                # needs TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID in .env
+  min_severity: warning         # observation | warning | incident
+
+llm:
+  # Optional. Writes a plain-language incident summary for the operator.
+  # Never in the control loop, never sees motor commands.
+  enabled: false
+  model_env: OPENAI_MODEL
+
+storage:
+  db_url: sqlite:///data/dronesec.db
+  evidence_dir: data/evidence
+
+api:
+  host: 0.0.0.0
+  port: 8000
+  cors_origins: ["http://localhost:5173"]

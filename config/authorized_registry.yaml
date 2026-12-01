@@ -1,0 +1,13 @@
+# Simulated badge registry. A badge is an ArUco marker (DICT_4X4_50) worn by a person.
+# IDs 40-49 are reserved for checkpoint markers. Print badges with
+#   python -m dronesec markers --ids 7 8 13 --out data/markers
+badges:
+  7:
+    name: Aisyah (Facilities)
+    role: staff
+    allowed_zones: [public, server_room, loading_bay]
+  8:
+    name: Daniel (IT)
+    role: staff
+    allowed_zones: [public, server_room]
+  # 13 is printed but deliberately NOT registered: demo of an unregistered badge.

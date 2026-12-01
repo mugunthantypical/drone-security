@@ -1,0 +1,135 @@
+"""FastAPI backend: REST for control/incidents/feedback, WebSocket for live events.
+
+Run:  python -m dronesec serve      (then open the dashboard on :5173)
+Docs: http://localhost:8000/docs
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from ..config import resolve_path
+from ..models import Feedback, FeedbackVerdict
+from ..runtime import Runtime, build
+
+
+class StartRequest(BaseModel):
+    mission: str | None = None
+
+
+class FeedbackRequest(BaseModel):
+    verdict: FeedbackVerdict
+    note: str = ""
+    operator: str = "operator"
+
+
+def create_app(rt: Runtime | None = None) -> FastAPI:
+    rt = rt or build(scenario=os.environ.get("DRONESEC_SCENARIO"), video=os.environ.get("DRONESEC_VIDEO"))
+    app = FastAPI(title="Drone Security Agent", version="0.1.0")
+    app.add_middleware(CORSMiddleware, allow_origins=rt.settings["api"]["cors_origins"],
+                       allow_methods=["*"], allow_headers=["*"])
+    app.state.rt = rt
+
+    @app.get("/api/status")
+    async def status():
+        a = rt.agent
+        return {"mode": rt.settings["mode"], "state": a.sm.state.value, "busy": a.busy,
+                "mission_id": a.mission_id, "checkpoint": a.current_cp,
+                "telemetry": a.telemetry.model_dump() if a.telemetry else None,
+                "estop_latched": a.guard.estop, "summary": a.summary}
+
+    @app.post("/api/missions/start")
+    async def start(req: StartRequest):
+        if rt.agent.busy:
+            raise HTTPException(409, "mission already running")
+        if rt.agent.guard.estop:
+            raise HTTPException(409, "emergency stop latched: POST /api/estop/reset first")
+        mission = rt.mission(req.mission)
+        rt.agent.start(mission)
+        return {"started": mission.name}
+
+    @app.post("/api/missions/return")
+    async def return_home():
+        rt.agent.request_return()
+        return {"ok": True}
+
+    @app.post("/api/estop")
+    async def estop():
+        await rt.agent.emergency_stop()
+        return {"ok": True}
+
+    @app.post("/api/estop/reset")
+    async def estop_reset():
+        if rt.agent.busy:
+            raise HTTPException(409, "mission still running")
+        rt.agent.guard.reset()
+        return {"ok": True}
+
+    @app.get("/api/missions")
+    async def missions():
+        return rt.store.missions()
+
+    @app.get("/api/plan")
+    async def plan():
+        return [{"checkpoint": p.cp.id, "name": p.cp.name, "zone": p.cp.zone, "restricted": p.cp.restricted,
+                 "scan_s": p.scan_s, "priority": p.priority, "threshold_offset": p.threshold_offset,
+                 "why": p.why} for p in rt.agent.planner.plan(rt.mission())]
+
+    @app.get("/api/incidents")
+    async def incidents():
+        return rt.store.incidents()
+
+    @app.post("/api/incidents/{incident_id}/ack")
+    async def ack(incident_id: str):
+        rt.agent.acknowledge(incident_id)
+        inc = rt.store.incident(incident_id)
+        if inc and inc.status == "open":
+            inc.status = "acknowledged"
+            rt.store.save_incident(inc)
+        return {"ok": True}
+
+    @app.post("/api/incidents/{incident_id}/feedback")
+    async def feedback(incident_id: str, req: FeedbackRequest):
+        try:
+            changes = rt.adapter.apply(Feedback(incident_id=incident_id, **req.model_dump()))
+        except KeyError:
+            raise HTTPException(404, "unknown incident")
+        rt.agent.acknowledge(incident_id)
+        for c in changes:
+            await rt.bus.publish("adaptation", c.model_dump())
+        return {"adaptations": changes}
+
+    @app.get("/api/adaptations")
+    async def adaptations():
+        return rt.store.adaptations()
+
+    @app.get("/api/evidence/{name}")
+    async def evidence(name: str):
+        base = resolve_path(rt.settings["storage"]["evidence_dir"]).resolve()
+        path = (base / name).resolve()
+        if base not in path.parents or not path.exists():
+            raise HTTPException(404)
+        return FileResponse(path)
+
+    @app.websocket("/ws")
+    async def ws(sock: WebSocket):
+        await sock.accept()
+        q = rt.bus.queue()
+        try:
+            for e in rt.bus.history[-50:]:
+                await sock.send_text(e.model_dump_json())
+            while True:
+                e = await q.get()
+                await sock.send_text(e.model_dump_json())
+        except (WebSocketDisconnect, asyncio.CancelledError):
+            pass
+        finally:
+            rt.bus.drop(q)
+
+    # TODO(phase2): GET /api/video.mjpg -> annotated frames from perception.snapshot()
+    return app

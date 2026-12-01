@@ -1,0 +1,139 @@
+"""Shared data contracts. Every module talks in these types.
+
+Keep these stable: the dashboard and the REST API serialize them as-is.
+"""
+from __future__ import annotations
+
+import time
+from enum import Enum
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class AgentState(str, Enum):
+    IDLE = "IDLE"
+    PRE_FLIGHT_CHECK = "PRE_FLIGHT_CHECK"
+    TAKEOFF = "TAKEOFF"
+    PATROL = "PATROL"
+    SCAN = "SCAN"
+    INCIDENT_ASSESSMENT = "INCIDENT_ASSESSMENT"
+    INCIDENT_RESPONSE = "INCIDENT_RESPONSE"
+    WAIT_FOR_OPERATOR = "WAIT_FOR_OPERATOR"
+    RETURN_TO_BASE = "RETURN_TO_BASE"
+    LANDING = "LANDING"
+    COMPLETED = "COMPLETED"
+    ABORTED = "ABORTED"
+    EMERGENCY = "EMERGENCY"
+
+
+class AuthStatus(str, Enum):
+    AUTHORIZED = "authorized"      # registered badge, allowed in this zone
+    UNREGISTERED = "unregistered"  # badge seen, but unknown or not allowed here
+    UNVERIFIED = "unverified"      # no badge seen (NOT the same as unauthorized)
+
+
+class Severity(str, Enum):
+    NONE = "none"
+    OBSERVATION = "observation"
+    WARNING = "warning"
+    INCIDENT = "incident"
+
+    @property
+    def rank(self) -> int:
+        return ["none", "observation", "warning", "incident"].index(self.value)
+
+
+class Telemetry(BaseModel):
+    connected: bool = False
+    flying: bool = False
+    battery: int = 100
+    height_cm: int = 0
+    yaw_deg: int = 0
+    x_cm: float = 0.0  # dead-reckoned in sim; unknown (0) on real hardware
+    y_cm: float = 0.0
+    temperature_c: float | None = None
+    ts: float = Field(default_factory=time.time)
+
+
+class TrackObservation(BaseModel):
+    """One tracked person as seen by perception, aggregated over frames."""
+    track_id: int
+    cls: str = "person"
+    confidence: float
+    bbox: tuple[float, float, float, float] = (0, 0, 0, 0)  # x1, y1, x2, y2 (pixels)
+    marker_id: int | None = None  # badge seen inside / near the bbox
+    first_seen: float
+    last_seen: float
+    frames_seen: int = 1
+
+    @property
+    def dwell_s(self) -> float:
+        return max(0.0, self.last_seen - self.first_seen)
+
+
+class RiskFactor(BaseModel):
+    name: str
+    points: float
+    detail: str
+
+
+class RiskAssessment(BaseModel):
+    track_id: int
+    checkpoint_id: str
+    zone: str
+    auth: AuthStatus
+    score: float
+    severity: Severity
+    factors: list[RiskFactor]
+    explanation: str
+    recommended_action: str
+    threshold_incident: float
+
+
+class Incident(BaseModel):
+    id: str
+    mission_id: str
+    created_at: float
+    checkpoint_id: str
+    zone: str
+    type: str                      # restricted_zone_intrusion | unregistered_badge | loitering | ...
+    severity: Severity
+    score: float
+    track_ids: list[int]
+    explanation: str
+    recommended_action: str
+    evidence_path: str | None = None
+    summary: str | None = None     # optional LLM-written narrative
+    status: str = "open"           # open | acknowledged | confirmed | dismissed
+    notified: list[str] = Field(default_factory=list)
+
+
+class FeedbackVerdict(str, Enum):
+    CONFIRMED = "confirmed"
+    DISMISSED = "dismissed"  # false positive
+
+
+class Feedback(BaseModel):
+    incident_id: str
+    verdict: FeedbackVerdict
+    note: str = ""
+    operator: str = "operator"
+
+
+class Adaptation(BaseModel):
+    """A single bounded, explainable policy change caused by feedback."""
+    checkpoint_id: str
+    field: str
+    old: float
+    new: float
+    reason: str
+    incident_id: str | None = None
+    ts: float = Field(default_factory=time.time)
+
+
+class Event(BaseModel):
+    """Envelope pushed to the dashboard over WebSocket."""
+    type: str  # state | telemetry | assessment | incident | adaptation | log | mission
+    data: dict[str, Any]
+    ts: float = Field(default_factory=time.time)

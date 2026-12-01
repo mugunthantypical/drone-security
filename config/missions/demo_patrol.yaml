@@ -1,0 +1,28 @@
+# Predefined patrol. Moves are short, bounded, Tello-style relative commands.
+# Each checkpoint's `approach` runs after the previous checkpoint.
+# Return to base = the inverse of every move actually executed (no GPS assumed).
+name: demo_patrol
+takeoff_height_cm: 80     # Tello takes off to ~80cm by itself
+checkpoints:
+  - id: CP-A
+    name: Lobby
+    zone: public
+    restricted: false
+    priority: 1.0
+    approach: ["forward 60"]
+    marker_id: 40          # optional ArUco on the wall to confirm arrival
+  - id: CP-B
+    name: Server room door
+    zone: server_room
+    restricted: true
+    priority: 1.0
+    approach: ["cw 90", "forward 60"]
+    marker_id: 41
+  - id: CP-C
+    name: Loading bay (after-hours watch area)
+    zone: loading_bay
+    restricted: false
+    priority: 1.0
+    scan_s: 12             # long enough for the loitering rule to build up
+    approach: ["cw 90", "forward 60"]
+    marker_id: 42

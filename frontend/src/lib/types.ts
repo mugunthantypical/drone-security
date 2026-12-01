@@ -1,0 +1,65 @@
+// Mirrors backend/dronesec/models.py. Keep in sync when the contract changes.
+export type Severity = "none" | "observation" | "warning" | "incident";
+
+export interface Telemetry {
+  connected: boolean;
+  flying: boolean;
+  battery: number;
+  height_cm: number;
+  yaw_deg: number;
+  x_cm: number;
+  y_cm: number;
+}
+
+export interface Incident {
+  id: string;
+  mission_id: string;
+  created_at: number;
+  checkpoint_id: string;
+  zone: string;
+  type: string;
+  severity: Severity;
+  score: number;
+  explanation: string;
+  recommended_action: string;
+  evidence_path: string | null;
+  summary: string | null;
+  status: "open" | "acknowledged" | "confirmed" | "dismissed" | "escalated";
+  notified: string[];
+}
+
+export interface PlanItem {
+  checkpoint: string;
+  name: string;
+  zone: string;
+  restricted: boolean;
+  scan_s: number;
+  priority: number;
+  threshold_offset: number;
+  why: string;
+}
+
+export interface Adaptation {
+  checkpoint_id: string;
+  field: string;
+  old: number;
+  new: number;
+  reason: string;
+  ts: number;
+}
+
+export interface Status {
+  mode: string;
+  state: string;
+  busy: boolean;
+  mission_id: string | null;
+  checkpoint: string | null;
+  telemetry: Telemetry | null;
+  estop_latched: boolean;
+}
+
+export interface BusEvent {
+  type: "state" | "telemetry" | "assessment" | "incident" | "adaptation" | "log" | "mission";
+  data: Record<string, any>;
+  ts: number;
+}

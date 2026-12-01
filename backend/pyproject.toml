@@ -1,0 +1,11 @@
+[project]
+name = "dronesec"
+version = "0.1.0"
+description = "Autonomous & adaptive AI security drone agent"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120

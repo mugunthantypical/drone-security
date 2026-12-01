@@ -1,0 +1,144 @@
+"""SQLite persistence via SQLAlchemy 2.0. Records are stored as typed rows + JSON payloads."""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import JSON, Float, Integer, String, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+from ..models import Adaptation, Feedback, Incident
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class MissionRow(Base):
+    __tablename__ = "missions"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    mode: Mapped[str] = mapped_column(String)
+    started_at: Mapped[float] = mapped_column(Float)
+    ended_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    outcome: Mapped[str] = mapped_column(String, default="running")
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class IncidentRow(Base):
+    __tablename__ = "incidents"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    mission_id: Mapped[str] = mapped_column(String, index=True)
+    checkpoint_id: Mapped[str] = mapped_column(String, index=True)
+    status: Mapped[str] = mapped_column(String, default="open")
+    created_at: Mapped[float] = mapped_column(Float)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class FeedbackRow(Base):
+    __tablename__ = "feedback"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[str] = mapped_column(String, index=True)
+    verdict: Mapped[str] = mapped_column(String)
+    note: Mapped[str] = mapped_column(String, default="")
+    operator: Mapped[str] = mapped_column(String, default="operator")
+    ts: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class PolicyRow(Base):
+    """Learned, bounded per-checkpoint policy. Survives restarts: this is the 'memory'."""
+    __tablename__ = "checkpoint_policies"
+    checkpoint_id: Mapped[str] = mapped_column(String, primary_key=True)
+    priority: Mapped[float] = mapped_column(Float, default=1.0)
+    threshold_offset: Mapped[float] = mapped_column(Float, default=0.0)
+    confirmed: Mapped[int] = mapped_column(Integer, default=0)
+    dismissed: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AdaptationRow(Base):
+    __tablename__ = "adaptations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    checkpoint_id: Mapped[str] = mapped_column(String, index=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSON)
+    ts: Mapped[float] = mapped_column(Float)
+
+
+class Store:
+    def __init__(self, url: str) -> None:
+        if url.startswith("sqlite:///") and not url.startswith("sqlite:////") and url != "sqlite:///:memory:":
+            Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+        self.engine = create_engine(url, future=True)
+        Base.metadata.create_all(self.engine)
+
+    # missions
+    def mission_started(self, mission_id: str, name: str, mode: str) -> None:
+        with Session(self.engine) as s, s.begin():
+            s.add(MissionRow(id=mission_id, name=name, mode=mode, started_at=time.time()))
+
+    def mission_ended(self, mission_id: str, outcome: str, summary: dict[str, Any]) -> None:
+        with Session(self.engine) as s, s.begin():
+            row = s.get(MissionRow, mission_id)
+            if row:
+                row.ended_at, row.outcome, row.summary = time.time(), outcome, summary
+
+    def missions(self, limit: int = 20) -> list[dict[str, Any]]:
+        with Session(self.engine) as s:
+            rows = s.scalars(select(MissionRow).order_by(MissionRow.started_at.desc()).limit(limit))
+            return [{"id": r.id, "name": r.name, "mode": r.mode, "started_at": r.started_at,
+                     "ended_at": r.ended_at, "outcome": r.outcome, "summary": r.summary} for r in rows]
+
+    # incidents
+    def save_incident(self, inc: Incident) -> None:
+        with Session(self.engine) as s, s.begin():
+            s.merge(IncidentRow(id=inc.id, mission_id=inc.mission_id, checkpoint_id=inc.checkpoint_id,
+                                status=inc.status, created_at=inc.created_at,
+                                data=json.loads(inc.model_dump_json())))
+
+    def incident(self, incident_id: str) -> Incident | None:
+        with Session(self.engine) as s:
+            row = s.get(IncidentRow, incident_id)
+            return Incident(**row.data) if row else None
+
+    def incidents(self, limit: int = 50) -> list[Incident]:
+        with Session(self.engine) as s:
+            rows = s.scalars(select(IncidentRow).order_by(IncidentRow.created_at.desc()).limit(limit))
+            return [Incident(**r.data) for r in rows]
+
+    # feedback + adaptation
+    def save_feedback(self, fb: Feedback) -> None:
+        with Session(self.engine) as s, s.begin():
+            s.add(FeedbackRow(incident_id=fb.incident_id, verdict=fb.verdict.value, note=fb.note,
+                              operator=fb.operator, ts=time.time()))
+
+    def policy(self, checkpoint_id: str) -> dict[str, float]:
+        with Session(self.engine) as s:
+            row = s.get(PolicyRow, checkpoint_id)
+            if row is None:
+                return {"priority": 1.0, "threshold_offset": 0.0, "confirmed": 0, "dismissed": 0}
+            return {"priority": row.priority, "threshold_offset": row.threshold_offset,
+                    "confirmed": row.confirmed, "dismissed": row.dismissed}
+
+    def policies(self) -> dict[str, dict[str, float]]:
+        with Session(self.engine) as s:
+            return {r.checkpoint_id: {"priority": r.priority, "threshold_offset": r.threshold_offset,
+                                      "confirmed": r.confirmed, "dismissed": r.dismissed}
+                    for r in s.scalars(select(PolicyRow))}
+
+    def save_policy(self, checkpoint_id: str, **values: float) -> None:
+        with Session(self.engine) as s, s.begin():
+            row = s.get(PolicyRow, checkpoint_id) or PolicyRow(checkpoint_id=checkpoint_id, priority=1.0,
+                                                                threshold_offset=0.0, confirmed=0, dismissed=0)
+            for k, v in values.items():
+                setattr(row, k, v)
+            s.merge(row)
+
+    def save_adaptation(self, a: Adaptation) -> None:
+        with Session(self.engine) as s, s.begin():
+            s.add(AdaptationRow(checkpoint_id=a.checkpoint_id, data=json.loads(a.model_dump_json()), ts=a.ts))
+
+    def adaptations(self, limit: int = 50) -> list[Adaptation]:
+        with Session(self.engine) as s:
+            rows = s.scalars(select(AdaptationRow).order_by(AdaptationRow.id.desc()).limit(limit))
+            return [Adaptation(**r.data) for r in rows]

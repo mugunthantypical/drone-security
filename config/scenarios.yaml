@@ -1,0 +1,27 @@
+# Scripted people for sim mode. Times are seconds after the drone starts scanning
+# that checkpoint. marker: badge id the person wears (null = no visible badge).
+scenarios:
+  intrusion:        # Scenario 1: no badge in a restricted zone -> INCIDENT
+    CP-B:
+      - {track: 1, appear: 1.0, leave: 99, marker: null, confidence: 0.86}
+  unverified:       # Scenario 2: no badge in a public area -> OBSERVATION only
+    CP-A:
+      - {track: 2, appear: 0.5, leave: 99, marker: null, confidence: 0.80}
+  loitering:        # Scenario 3: lingers in the watch area -> WARNING once dwell builds up
+    CP-C:
+      - {track: 3, appear: 0.5, leave: 99, marker: null, confidence: 0.78}
+  unregistered:     # Badge seen but not in the registry, restricted zone -> INCIDENT
+    CP-B:
+      - {track: 5, appear: 0.5, leave: 99, marker: 13, confidence: 0.82}
+  authorized:       # Control: registered staff in a restricted zone -> no incident
+    CP-B:
+      - {track: 4, appear: 0.5, leave: 99, marker: 8, confidence: 0.90}
+  full_demo:
+    CP-A:
+      - {track: 2, appear: 0.5, leave: 99, marker: null, confidence: 0.80}
+    CP-B:
+      - {track: 4, appear: 0.5, leave: 3.0, marker: 8, confidence: 0.90}
+      - {track: 1, appear: 2.0, leave: 99, marker: null, confidence: 0.86}
+    CP-C:
+      - {track: 3, appear: 0.5, leave: 99, marker: null, confidence: 0.78}
+  quiet: {}
