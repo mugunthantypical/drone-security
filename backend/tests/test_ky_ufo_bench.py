@@ -26,38 +26,84 @@ def test_verify_peer_requires_two_fresh_matching_replies():
     assert link.send.call_args_list == [call(bench.HEARTBEAT)] * 4
 
 
+PREROLL = [b"neutral"] * 10
+PULSE = PREROLL + [b"start"] + [b"neutral"] * 4
+CUTOFF = [b"cutoff"] * 8
+
+
+def test_bench_sequence_sends_one_frame_each_interval():
+    link = Mock()
+    bench.pulse(link, b"neutral", b"start", b"cutoff", wait=link.wait)
+    expected = []
+    for frame in PULSE + CUTOFF:
+        expected.extend([call.send(frame), call.wait(0.05)])
+    assert link.mock_calls == expected
+
+
 def test_start_is_single_shot_even_if_send_reports_failure():
     link = Mock()
-    link.send.side_effect = [OSError("send failed")] + [1] * 8
+    link.send.side_effect = [1] * len(PREROLL) + [OSError("send failed")] + [1] * len(CUTOFF)
     with pytest.raises(OSError):
-        bench.pulse(link, b"start", b"cutoff", wait=Mock())
-    assert link.send.call_args_list == [call(b"start")] + [call(b"cutoff")] * 8
+        bench.pulse(link, b"neutral", b"start", b"cutoff", wait=Mock())
+    assert link.send.call_args_list == [call(frame) for frame in PREROLL + [b"start"] + CUTOFF]
 
 
-def test_interrupted_pulse_sends_cutoff_before_returning():
+@pytest.mark.parametrize("sent", [PREROLL[:3], PREROLL + [b"start"]])
+def test_interrupted_pulse_sends_cutoff_before_returning(sent):
     link = Mock()
-    wait = Mock(side_effect=[KeyboardInterrupt] + [None] * 8)
+    wait = Mock(side_effect=[None] * (len(sent) - 1) + [KeyboardInterrupt] + [None] * len(CUTOFF))
     with pytest.raises(KeyboardInterrupt):
-        bench.pulse(link, b"start", b"cutoff", wait=wait)
-    assert link.send.call_args_list == [call(b"start")] + [call(b"cutoff")] * 8
+        bench.pulse(link, b"neutral", b"start", b"cutoff", wait=wait)
+    assert link.send.call_args_list == [call(frame) for frame in sent + CUTOFF]
 
 
 def test_interrupt_during_cleanup_does_not_skip_later_cutoffs():
     link = Mock()
-    wait = Mock(side_effect=[None, KeyboardInterrupt] + [None] * 8)
-    try:
-        bench.pulse(link, b"start", b"cutoff", wait=wait)
-    except KeyboardInterrupt:
-        pass
-    assert link.send.call_args_list == [call(b"start")] + [call(b"cutoff")] * 8
+    wait = Mock(side_effect=[None] * len(PULSE) + [KeyboardInterrupt] + [None] * (len(CUTOFF) - 1))
+    bench.pulse(link, b"neutral", b"start", b"cutoff", wait=wait)
+    assert link.send.call_args_list == [call(frame) for frame in PULSE + CUTOFF]
 
 
 def test_cutoff_send_failure_reports_physical_power_off():
     link = Mock()
-    link.send.side_effect = [1] + [OSError("disconnected")] * 8
+    link.send.side_effect = [1] * len(PULSE) + [OSError("disconnected")] * len(CUTOFF)
     with pytest.raises(RuntimeError, match="off"):
-        bench.pulse(link, b"start", b"cutoff", wait=Mock())
-    assert link.send.call_args_list == [call(b"start")] + [call(b"cutoff")] * 8
+        bench.pulse(link, b"neutral", b"start", b"cutoff", wait=Mock())
+    assert link.send.call_args_list == [call(frame) for frame in PULSE + CUTOFF]
+
+
+def test_cutoff_retries_when_first_send_fails():
+    link = Mock()
+    link.send.side_effect = [1] * len(PULSE) + [OSError("temporary error")] + [1] * (len(CUTOFF) - 1)
+    bench.pulse(link, b"neutral", b"start", b"cutoff", wait=Mock())
+    assert link.send.call_args_list == [call(frame) for frame in PULSE + CUTOFF]
+
+
+def test_control_only_resumes_its_viewer_lease_on_error(monkeypatch):
+    request = Mock(side_effect=[{"token": "test-lease"}, {}])
+    monkeypatch.setattr(bench, "viewer_request", request)
+    with pytest.raises(KeyboardInterrupt), bench.control_only():
+        request.assert_called_once_with("pause")
+        raise KeyboardInterrupt
+    assert request.call_args_list == [call("pause"), call("resume", "test-lease")]
+
+
+def test_control_only_blocks_if_viewer_did_not_issue_a_lease(monkeypatch):
+    request = Mock(return_value={})
+    monkeypatch.setattr(bench, "viewer_request", request)
+    with pytest.raises(RuntimeError, match="released"), bench.control_only():
+        pytest.fail("Unexpected entry without a viewer lease")
+    request.assert_called_once_with("pause")
+
+
+def test_control_only_supports_absent_viewer(monkeypatch):
+    request = Mock(side_effect=ConnectionRefusedError)
+    monkeypatch.setattr(bench, "viewer_request", request)
+    body = Mock()
+    with bench.control_only():
+        body()
+    body.assert_called_once_with()
+    request.assert_called_once_with("pause")
 
 
 @pytest.mark.parametrize("interactive", [False, True])

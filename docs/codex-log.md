@@ -29,6 +29,8 @@ Added read-only KY UFO controller identification using status replies to the exi
 
 Added an operator-triggered propeller-free KY UFO motor check and verified the GL encoder and cutoff sequence offline.
 
+After the operator observed no motor movement, updated the GL 101 bench check to pause the camera client and use the upstream control cadence. Verified that the running viewer pauses and resumes. Physical motor response to this revision is pending.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`
