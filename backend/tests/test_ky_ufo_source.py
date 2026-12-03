@@ -1,4 +1,5 @@
 import sys
+import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
@@ -11,6 +12,7 @@ from scripts import ky_ufo_source as ky
 def camera_io(monkeypatch):
     monkeypatch.setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "")
     udp = MagicMock()
+    udp.recvfrom.side_effect = TimeoutError
     udp.__enter__.return_value = udp
     socket_factory = Mock(return_value=udp)
     monkeypatch.setattr(ky.socket, "socket", socket_factory)
@@ -20,6 +22,52 @@ def camera_io(monkeypatch):
     cv2.error = RuntimeError
     monkeypatch.setitem(sys.modules, "cv2", cv2)
     return udp, socket_factory, cv2
+
+
+def test_one_or_conflicting_recognized_ids_do_not_identify_a_family():
+    source = ky.KyUfoCameraSource()
+    for packet, sender in [(b"", ky.VIDEO_PEER), (bytes([101]), ("192.168.1.2", 7099)),
+                           (bytes([101]), (ky.HOST, 6000)), (bytes([102]), ky.VIDEO_PEER)]:
+        source._observe_status(packet, sender)
+    assert source.controller_profile() == {
+        "state": "unknown", "family": None, "observed_ids": [], "last_unknown_id": 102,
+    }
+    source._observe_status(bytes([101]), ky.VIDEO_PEER)
+    assert source.controller_profile()["state"] == "candidate"
+    assert source.controller_profile()["family"] is None
+    source._observe_status(bytes([19]), ky.VIDEO_PEER)
+    source._observe_status(bytes([19]), ky.VIDEO_PEER)
+    assert source.controller_profile()["state"] == "ambiguous"
+    assert source.controller_profile()["family"] is None
+    assert source.controller_profile()["observed_ids"] == [19, 101]
+
+
+@pytest.mark.parametrize("identifier,family", [(19, "TC"), (101, "GL")])
+def test_existing_video_socket_collects_profile_without_control_packets(camera_io, identifier, family):
+    udp, _, cv2 = camera_io
+    cv2.VideoCapture.return_value.isOpened.return_value = True
+    replies = iter([(bytes([identifier, 0]), ky.VIDEO_PEER)] * 2)
+    collected = threading.Event()
+
+    def recvfrom(size):
+        try:
+            return next(replies)
+        except StopIteration:
+            collected.set()
+            raise TimeoutError from None
+
+    udp.recvfrom.side_effect = recvfrom
+    source = ky.KyUfoCameraSource()
+    try:
+        assert source.open()
+        assert collected.wait(timeout=2)
+    finally:
+        source.close()
+    assert source.controller_profile() == {
+        "state": "identified", "family": family, "observed_ids": [identifier], "last_unknown_id": None,
+    }
+    assert udp.sendto.call_count >= 1
+    assert all(args == (ky.HEARTBEAT, ky.VIDEO_PEER) for args, _ in udp.sendto.call_args_list)
 
 
 def test_actual_ssid_guard_checks_connected_network_before_any_socket(monkeypatch):

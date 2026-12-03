@@ -6,12 +6,18 @@ import re
 import socket
 import subprocess
 import threading
+import time
 
 
 SSID = "FLOW-UFO-303570"
 HOST = "192.168.1.1"
 RTSP_URL = f"rtsp://{HOST}:7070/webcam"
 HEARTBEAT = b"\x01\x01"
+VIDEO_PEER = (HOST, 7099)
+# Positive IDs reported for the KY UFO app, excluding aliases specific to RC UFO.
+# https://github.com/marshallrichards/turbodrone/blob/master/docs/research/cooingdv.md#variant-detection
+KY_GL_IDS = frozenset(range(90, 102)) | {103}
+KY_TC_IDS = frozenset({5, 9, 12, 19, 20, 21, 23, 24, 31, 45, 51, 63, 64, 65, 66, 67, 72})
 
 
 def _windows_output(*command: str) -> str:
@@ -68,11 +74,50 @@ class KyUfoCameraSource:
         self._heartbeat_failed = threading.Event()
         self._next_transport = "tcp"
         self._route = ""
+        self._profile_lock = threading.Lock()
+        self._id_counts: dict[int, int] = {}
+        self._last_unknown_id: int | None = None
+
+    def _observe_status(self, data: bytes, sender: tuple[str, int]) -> None:
+        if not data or sender != VIDEO_PEER:
+            return
+        identifier = data[0]
+        with self._profile_lock:
+            if identifier in KY_GL_IDS or identifier in KY_TC_IDS:
+                self._id_counts[identifier] = min(self._id_counts.get(identifier, 0) + 1, 2)
+            else:
+                self._last_unknown_id = identifier
+
+    def controller_profile(self) -> dict:
+        """Evidence from this viewer process. This result never authorizes flight."""
+        with self._profile_lock:
+            ids = sorted(self._id_counts)
+            family = None
+            state = "unknown"
+            if len(ids) > 1:
+                state = "ambiguous"
+            elif ids:
+                state = "candidate"
+                if self._id_counts[ids[0]] >= 2:
+                    state = "identified"
+                    family = "GL" if ids[0] in KY_GL_IDS else "TC"
+            return {"state": state, "family": family, "observed_ids": ids,
+                    "last_unknown_id": self._last_unknown_id}
 
     def _keep_video_alive(self):
-        while not self._stop.wait(1):
+        while not self._stop.is_set():
+            deadline = time.monotonic() + 1
+            while not self._stop.is_set() and time.monotonic() < deadline:
+                try:
+                    data, sender = self._socket.recvfrom(1024)
+                except OSError:
+                    # A missing reply or a receive-side ICMP error does not invalidate video.
+                    break
+                self._observe_status(data, sender)
+            if self._stop.wait(max(0, deadline - time.monotonic())):
+                break
             try:
-                self._socket.sendto(HEARTBEAT, (HOST, 7099))
+                self._socket.sendto(HEARTBEAT, VIDEO_PEER)
             except OSError:
                 self._heartbeat_failed.set()
                 return
@@ -97,8 +142,8 @@ class KyUfoCameraSource:
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._socket.bind((address, 0))
-            self._socket.settimeout(0.5)
-            self._socket.sendto(HEARTBEAT, (HOST, 7099))
+            self._socket.settimeout(0.1)
+            self._socket.sendto(HEARTBEAT, VIDEO_PEER)
             self._stop.clear()
             self._heartbeat_failed.clear()
             self._thread = threading.Thread(target=self._keep_video_alive, name="ky-ufo-video-heartbeat")

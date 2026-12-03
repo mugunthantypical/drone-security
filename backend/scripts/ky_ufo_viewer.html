@@ -37,6 +37,7 @@
       <div id="axes"></div>
     </div>
   </details>
+  <small id="controller" role="status">Checking flight controller identification…</small>
 </main>
 <script>
   const camera = document.querySelector('#camera');
@@ -57,6 +58,19 @@
       const response = await fetch('/status', {cache: 'no-store'});
       if (!response.ok) throw Error();
       const status = await response.json();
+      const profile = status.controller;
+      const label = document.querySelector('#controller');
+      if (profile?.state === 'identified') {
+        label.textContent = 'Last reported controller family: ' + profile.family + ' (ID ' + profile.observed_ids.join(', ') + ').';
+      } else if (profile?.state === 'ambiguous') {
+        label.textContent = 'Controller reported conflicting identifiers.';
+      } else if (profile?.state === 'candidate') {
+        label.textContent = 'Controller replied. Waiting for a matching second reading…';
+      } else if (profile?.last_unknown_id != null) {
+        label.textContent = 'Unrecognized status ID: ' + profile.last_unknown_id + '.';
+      } else {
+        label.textContent = 'Controller ID: waiting for a reply from the drone.';
+      }
       if (!status.live) {
         waiting(status.message || 'Waiting for the camera…');
       } else if (session !== status.session) {
@@ -66,6 +80,7 @@
         message.hidden = true;
       }
     } catch {
+      document.querySelector('#controller').textContent = 'Controller identification offline.';
       waiting('The local viewer is offline.');
     } finally {
       setTimeout(refresh, 1000);

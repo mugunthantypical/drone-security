@@ -31,7 +31,7 @@ def create_app(source):
     @app.get("/status")
     def status():
         return {"live": feed.state == "live", "session": feed.stream_id, "message": source.message,
-                "received_video": feed.frame_time > 0}
+                "received_video": feed.frame_time > 0, "controller": source.controller_profile()}
 
     @app.get("/video")
     async def video():
