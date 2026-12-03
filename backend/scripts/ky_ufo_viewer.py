@@ -71,7 +71,7 @@ def create_app(source, *, manual_factory=ManualLink):
 
     @app.get("/")
     def index():
-        return FileResponse(Path(__file__).with_name("ky_ufo_viewer.html"))
+        return FileResponse(Path(__file__).with_name("ky_ufo_viewer.html"), headers={"Cache-Control": "no-store"})
 
     @app.get("/status")
     async def status():
@@ -80,7 +80,7 @@ def create_app(source, *, manual_factory=ManualLink):
             message = "Camera paused for manual controls."
         return {"live": feed.state == "live", "session": feed.stream_id, "message": message,
                 "received_video": feed.frame_time > 0, "controller": source.controller_profile(),
-                "manual": last_manual}
+                "manual": last_manual, "manual_check_available": True}
 
     @app.post("/bench/pause", dependencies=[Depends(require_bench_client)])
     async def pause():
@@ -146,6 +146,13 @@ def create_app(source, *, manual_factory=ManualLink):
             await ws.close(code=1008)
             return
         await ws.accept()
+        if "check" in ws.query_params:
+            if ws.query_params.getlist("check") != ["1"]:
+                await ws.close(code=1008)
+                return
+            await ws.send_json({"type": "check", "ok": True})
+            await ws.close()
+            return
         record = {"active": True, "frames": 0, "peak_throttle": 128, "last_motion_keys": [],
                   "reason": "Manual session opened."}
         report = {"frames": 0, "axes": dict.fromkeys(("throttle", "pitch", "roll", "yaw"), 128)}

@@ -33,14 +33,9 @@
   [hidden] { display: none; }
 </style>
 <main>
-  <h1>KY UFO camera</h1>
-  <div class="screen">
-    <img id="camera" alt="Live drone camera" hidden>
-    <p id="message" role="status">Checking camera connection…</p>
-    <div id="manual-screen" hidden><strong id="manual-title">Connecting controls…</strong><p id="metrics"></p></div>
-  </div>
-  <details id="controls">
-    <summary>Keyboard controls</summary>
+  <h1>KY UFO camera &amp; controls</h1>
+  <details id="controls" open>
+    <summary>Keyboard controls · <span id="mode">Preview only</span></summary>
     <div class="setup">
       <label><input type="checkbox" id="prepared"> All propellers removed · handheld radio off</label>
       <label>Stick travel <select id="travel"><option value="25">25%</option><option value="50">50%</option><option value="100">100%</option></select></label>
@@ -48,10 +43,16 @@
       <button id="stop" type="button" hidden>Stop · Esc</button>
     </div>
     <div id="input-pad" tabindex="0" role="group" aria-label="Manual control pad" aria-describedby="control-help">
-      <p id="control-help" role="status">Input preview. Connect Windows to the drone Wi-Fi and close KY UFO on the phone to enable manual controls.</p>
+      <p id="control-help" role="status">Close the phone app and join FLOW-UFO-303570 on Windows. Check the box, then select Enable manual controls.</p>
+      <p id="browser-link" role="status">Checking the browser control connection…</p>
       <div id="axes"></div>
     </div>
   </details>
+  <div class="screen">
+    <img id="camera" alt="Live drone camera" hidden>
+    <p id="message" role="status">Checking camera connection…</p>
+    <div id="manual-screen" hidden><strong id="manual-title">Connecting controls…</strong><p id="metrics"></p></div>
+  </div>
   <small id="controller" role="status">Checking flight controller identification…</small>
 </main>
 <script>
@@ -59,6 +60,42 @@
   const message = document.querySelector('#message');
   let session;
   let manual = null;
+  let linkCheckStarted = false;
+
+  function socketURL() {
+    const url = new URL('/manual', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return url;
+  }
+
+  function checkBrowserLink() {
+    linkCheckStarted = true;
+    const label = document.querySelector('#browser-link');
+    const url = socketURL();
+    url.searchParams.set('check', '1');
+    let socket;
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      label.textContent = 'Browser control connection blocked. Open this localhost page in Edge.';
+      return;
+    }
+    let passed = false;
+    const timer = setTimeout(() => socket.close(), 4000);
+    socket.onmessage = event => {
+      try {
+        const result = JSON.parse(event.data);
+        passed = result.type === 'check' && result.ok === true;
+        if (passed) label.textContent = 'Browser connected to laptop controls.';
+      } finally {
+        socket.close();
+      }
+    };
+    socket.onclose = () => {
+      clearTimeout(timer);
+      if (!passed) label.textContent = 'Browser control connection failed. Reload this page or open it in Edge.';
+    };
+  }
 
   function waiting(text) {
     camera.hidden = true;
@@ -74,6 +111,10 @@
       const response = await fetch('/status', {cache: 'no-store'});
       if (!response.ok) throw Error();
       const status = await response.json();
+      if (!linkCheckStarted) {
+        if (status.manual_check_available === true) checkBrowserLink();
+        else document.querySelector('#browser-link').textContent = 'Restart the local viewer to load the current controls.';
+      }
       const profile = status.controller;
       const label = document.querySelector('#controller');
       if (profile?.state === 'identified') {
@@ -116,6 +157,7 @@
   const stage = document.querySelector('#manual-screen');
   const title = document.querySelector('#manual-title');
   const metrics = document.querySelector('#metrics');
+  const mode = document.querySelector('#mode');
   let ready = false;
   let lastFrames = 0;
   const buttons = new Map();
@@ -168,6 +210,7 @@
     ready = false;
     resetInputs();
     if (!socket) return;
+    mode.textContent = 'Preview only';
     socket.close();
     prepared.checked = false;
     prepared.disabled = travel.disabled = false;
@@ -181,12 +224,21 @@
 
   prepared.addEventListener('change', () => { start.disabled = !prepared.checked; });
   start.addEventListener('click', () => {
-    if (manual || !prepared.checked || !controls.open || !document.hasFocus()) return;
+    if (manual || !prepared.checked || !controls.open) return;
+    if (!document.hasFocus()) {
+      help.textContent = 'Click inside this window to give it keyboard focus, then select Enable manual controls again.';
+      return;
+    }
     resetInputs();
-    const url = new URL('/manual', location.href);
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new WebSocket(url);
+    let socket;
+    try {
+      socket = new WebSocket(socketURL());
+    } catch {
+      help.textContent = 'Browser could not start the control connection. Open this localhost page in Edge.';
+      return;
+    }
     manual = socket;
+    mode.textContent = 'Connecting to drone…';
     prepared.disabled = travel.disabled = true;
     start.hidden = true;
     stop.hidden = false;
@@ -215,6 +267,7 @@
         if (!ready) {
           resetInputs();
           ready = true;
+          mode.textContent = 'Manual controls active';
           title.textContent = 'Manual controls active';
           help.textContent = 'Hold keys or buttons to send stick input. Release all to send cutoff. Esc ends the session.';
         }
@@ -246,6 +299,7 @@
     if (!buttons.has(code)) return;
     event.preventDefault();
     if (event.repeat) return;
+    if (!manual) help.textContent = 'Preview only. To send this key to the drone, check the box and select Enable manual controls.';
     heldKeys.set(event.code, code);
     updateAxes();
   });
@@ -259,6 +313,7 @@
     const button = event.target.closest('button[data-code]');
     if (!controls.open || (manual && !ready) || !button || event.button !== 0) return;
     event.preventDefault();
+    if (!manual) help.textContent = 'Preview only. To send this button to the drone, check the box and select Enable manual controls.';
     pad.focus({preventScroll: true});
     button.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, button.dataset.code);

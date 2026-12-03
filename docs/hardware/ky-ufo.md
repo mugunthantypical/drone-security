@@ -17,7 +17,7 @@ The viewer reads camera video and sends the camera keepalive. During a manual be
 
 ### Laptop controller
 
-Open **Keyboard controls** below the video. The default preview lets you try the key mappings with the aircraft powered off.
+The **Keyboard controls** panel opens above the video in **Preview only**. You can try the key mappings with the aircraft powered off. **Browser connected to laptop controls** verifies the local browser connection using a read-only check. The drone connection is checked separately when you select **Enable manual controls**.
 
 For a physical motor check, use the pinned TurboDrone checkout linked below in a sibling directory named `turbodrone`. With power off, remove all four propellers. Place the drone on a table, leave the handheld radio off, close KY UFO on the phone, then power the drone on and connect Windows to `FLOW-UFO-303570`. Tick **Propellers removed · handheld radio off** and click **Enable manual controls**. Wait for **Manual controls active**.
 

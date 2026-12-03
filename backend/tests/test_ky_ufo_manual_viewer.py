@@ -1,5 +1,6 @@
 import threading
 from contextlib import contextmanager
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -82,6 +83,47 @@ def test_manual_requires_same_origin_and_loopback(host, origin, peer):
     with running_viewer(peer) as (client, camera, link):
         expect_denied(connect(client, host, origin))
         assert not camera.closed.is_set()
+        assert not link.inputs
+
+
+def check_socket(client, origin=ORIGIN, query="check=1"):
+    return client.websocket_connect(f"ws://{HOST}/manual?{query}", headers={"Origin": origin})
+
+
+def test_socket_check_leaves_camera_and_hardware_untouched():
+    camera = FakeCamera()
+    factory = Mock(side_effect=AssertionError("A connection check opened a hardware link"))
+    with TestClient(viewer.create_app(camera, manual_factory=factory),
+                    base_url=ORIGIN, client=("127.0.0.1", 43210)) as client:
+        assert camera.opened.wait(2)
+        assert client.get("/").headers["cache-control"] == "no-store"
+        assert client.get("/status").json()["manual_check_available"] is True
+        with check_socket(client) as ws:
+            assert ws.receive_json() == {"type": "check", "ok": True}
+            with pytest.raises(WebSocketDisconnect) as closed:
+                ws.receive_json()
+            assert closed.value.code == 1000
+        assert not camera.closed.is_set()
+        expect_denied(check_socket(client, origin="http://other.example"))
+        expect_denied(check_socket(client, query="check=0"))
+        assert client.get("/status").json()["manual"] is None
+        factory.assert_not_called()
+
+
+def test_socket_check_during_bench_lease_preserves_last_session():
+    with running_viewer() as (client, camera, link):
+        with connect(client) as ws:
+            next_tick(ws)
+            ws.close()
+            assert camera.reopened.wait(2)
+        lease = client.post("/bench/pause", headers=HEADERS)
+        assert lease.status_code == 200
+        previous = client.get("/status").json()["manual"]
+        assert previous is not None and not previous["active"]
+        with check_socket(client) as ws:
+            assert ws.receive_json() == {"type": "check", "ok": True}
+        assert client.get("/status").json()["manual"] == previous
+        assert client.post("/bench/resume", headers={**HEADERS, "X-KY-Lease": lease.json()["token"]}).status_code == 200
         assert not link.inputs
 
 

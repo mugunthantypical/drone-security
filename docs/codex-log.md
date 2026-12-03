@@ -35,6 +35,8 @@ Compared the failed laptop check with the working iPhone gesture and added a pro
 
 Added continuous manual stick input to the KY UFO localhost viewer. Verified sustained holds, combined axes, release, and connection loss with a simulated drone link. The viewer retains the sender’s frame count and last movement keys so the next physical test can be diagnosed.
 
+The Windows viewer received video and GL ID 101 but recorded no browser manual session during the reported attempt. Added a read-only browser connection check and made the preview and active control states visible above the video. Verified the connection check and preview button feedback in the operator’s actual viewer tab.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`
