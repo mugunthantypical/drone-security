@@ -35,7 +35,9 @@ Use the standalone battery check for this first session. The current dashboard T
 ## Results log
 | Date | Test | Result | Notes |
 |---|---|---|---|
-| | | | |
+| 2026-12-04 | Direct Wi-Fi (Mobile switch) | Confirmed | With the extension cable unplugged, the aircraft advertised a TELLO network. With it attached, the RMTT network appeared. The laptop read 52% battery at 192.168.10.1. The phone later showed live video, IMU normal and aircraft firmware 02.05.01.06. The phone's 192.168.10.2 address belonged to the phone. |
+| 2026-12-04 | Router setup | Command accepted, LAN connection unverified | Earlier entries were declined without a specific cause. Visible password entry helped check the input. After switching to Router, the direct SSID disappeared. The laptop on 2.4 GHz WPA2-Personal Wi-Fi received neither a battery reply nor telemetry. Router admin access was unavailable. |
+| 2026-12-04 | Paused for charging | App reported low battery | Resume with the charged battery, extension cable connected, switch on Router and laptop on the same router Wi-Fi. Check for a LAN battery reply first. Direct communication and video have already been verified. |
 
 ## Internet while on Tello Wi-Fi
 The Tello Wi-Fi has no internet. Options: phone USB tethering (simplest), USB Wi-Fi
