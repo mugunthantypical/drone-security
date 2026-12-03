@@ -1,10 +1,10 @@
 // Phase 1 dashboard skeleton: status, controls, plan (adaptive priorities), incidents + feedback, live log.
-// TODO(phase2): live video panel (MJPEG from /api/video.mjpg) with detection overlays.
 import { useCallback, useEffect, useState } from "react";
 import { api, subscribe } from "./lib/api";
 import type { Adaptation, BusEvent, Incident, PlanItem, Status } from "./lib/types";
 import { IncidentCard } from "./components/IncidentCard";
 import { PlanTable } from "./components/PlanTable";
+import { CameraPanel } from "./components/CameraPanel";
 
 const STATE_COLOR: Record<string, string> = {
   EMERGENCY: "bg-red-600", ABORTED: "bg-red-800", WAIT_FOR_OPERATOR: "bg-amber-500",
@@ -64,9 +64,7 @@ export default function App() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="lg:col-span-2 space-y-4">
-          <div className="aspect-video rounded border border-slate-800 bg-slate-900 grid place-items-center text-slate-500">
-            Live video + detection overlay (Phase 2)
-          </div>
+          <CameraPanel />
           <PlanTable plan={plan} adaptations={adaptations} />
         </section>
         <section className="space-y-3">

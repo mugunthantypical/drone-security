@@ -63,3 +63,8 @@ export interface BusEvent {
   data: Record<string, any>;
   ts: number;
 }
+
+export interface CameraStatus {
+  state: "disconnected" | "connecting" | "live" | "error";
+  message: string;
+}

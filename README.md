@@ -38,6 +38,16 @@ Scenarios (`config/scenarios.yaml`): `intrusion`, `unverified`, `loitering`,
 `unregistered`, `authorized`, `full_demo`, `quiet`. Pick one with
 `python -m dronesec serve --scenario intrusion`.
 
+## Low-latency Tapo camera preview
+
+The **Tapo camera** panel works with Tapo models that offer the local RTSP substream. The TC41 was used for live verification. The dashboard supports one active camera at a time, and the patrol can stay in `sim` while the camera streams live video.
+
+1. From `backend/`, install `python -m pip install -r requirements-camera.txt` in the backend virtual environment.
+2. In the Tapo app, open the camera's settings and create a streaming login under **Advanced Settings → Camera Account**. Find the camera's LAN IP under **Device Info**. [Tapo setup instructions](https://www.tp-link.com/us/support/faq/2680/)
+3. On the same LAN, open the [local dashboard](http://localhost:5173/). Enter the IP and the Camera Account credentials in the **Tapo camera** panel, matching the username's capitalization. Click **Connect camera**. Connection credentials are held in memory for the session.
+
+[`TapoCameraSource`](backend/dronesec/vision/tapo.py) opens `/stream2` with a single FFmpeg decoder thread. It implements the [`CameraSource`](backend/dronesec/vision/camera.py) interface used by `CameraFeed`. The feed holds only the newest JPEG and wakes viewers as soon as it arrives. Camera timeouts and decoder threads are in [`config/settings.yaml`](config/settings.yaml). See the [Tapo preview agent skill](.agents/skills/tapo-low-latency-preview/SKILL.md) for reuse, verification, and troubleshooting.
+
 ## Real hardware
 
 ```bash

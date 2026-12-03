@@ -1,4 +1,4 @@
-import type { Adaptation, BusEvent, Incident, PlanItem, Status } from "./types";
+import type { Adaptation, BusEvent, CameraStatus, Incident, PlanItem, Status } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
@@ -7,6 +7,10 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  camera: () => req<CameraStatus>("/api/camera"),
+  connectCamera: (account: { ip: string; username: string; password: string }) =>
+    req<CameraStatus>("/api/camera", { method: "PUT", body: JSON.stringify(account) }),
+  disconnectCamera: () => req<CameraStatus>("/api/camera", { method: "DELETE" }),
   status: () => req<Status>("/api/status"),
   plan: () => req<PlanItem[]>("/api/plan"),
   incidents: () => req<Incident[]>("/api/incidents"),
