@@ -95,6 +95,7 @@ function SceneReviewKeyForm() {
       <button className="rounded bg-sky-700 px-2 py-1 disabled:opacity-50" disabled={saving}>
         {saving ? "Saving…" : "Save API key"}
       </button>
+      <p className="basis-full text-slate-400">The backend uses session or passphrase-encrypted storage. You can also set OPENAI_API_KEY on the backend.</p>
       {error && <p role="alert" className="basis-full text-amber-300">{error}</p>}
     </form>
   );

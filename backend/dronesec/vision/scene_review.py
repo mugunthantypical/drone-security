@@ -9,7 +9,7 @@ from uuid import UUID
 from weakref import WeakKeyDictionary
 
 from ..models import CameraSceneReview
-from ..storage.camera_secrets import CameraSecretsUnavailable, native_vault
+from ..storage.camera_secrets import CameraSecretsUnavailable, get_password, set_password
 from .camera import CameraFeed
 from .camera_appearance import CameraAppearanceCheck
 from .camera_detection import CameraDetector
@@ -17,13 +17,11 @@ from .scene_review_client import SceneReviewClient, SceneReviewUnavailable
 
 
 def _read_key() -> str | None:
-    with native_vault() as vault:
-        return vault.get_password("Drone Security Agent", "openai-scene-review")
+    return get_password("openai-scene-review")
 
 
 def _save_key(value: str) -> None:
-    with native_vault() as vault:
-        vault.set_password("Drone Security Agent", "openai-scene-review", value)
+    set_password("openai-scene-review", value)
 
 
 def _decode(jpeg: bytes, reduced: bool = False):

@@ -150,7 +150,7 @@ export function CameraVoice({ id, stream }: { id: string; stream: string | null 
           className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5"/>
       </label>
       <button className={button} disabled={linking}>Connect speaker</button>
-      <p className="w-full text-xs text-slate-400">Use your Tapo app sign-in password. A successful connection saves it in this laptop’s credential manager.</p>
+      <p className="w-full text-xs text-slate-400">Use your Tapo app sign-in password. The speaker uses the same login storage mode as the camera.</p>
     </form>}
     <p className="text-xs text-slate-400">{stream
       ? "The AI voice plays an entry warning, then one exercise response when the blue bubble gun appears."

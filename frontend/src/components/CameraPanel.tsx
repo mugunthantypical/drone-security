@@ -97,7 +97,7 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
                  required={!camera || username !== camera.username} />
         </label>
       </div>
-      {!camera && <p className="text-sm text-slate-400">Create the streaming login in Tapo under Advanced Settings → Camera Account.</p>}
+      <p className="text-sm text-slate-400">Use the existing Tapo Camera Account. The backend remembers it for this session, or across restarts when encrypted storage is configured.</p>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={`${buttonStyle} bg-sky-600`} disabled={busy}>{camera ? "Save changes" : "Save & connect"}</button>
         <button type="button" className={`${buttonStyle} text-slate-300 hover:bg-slate-800`} onClick={onCancel} disabled={busy}>Cancel</button>
