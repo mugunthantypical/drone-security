@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 
+from scripts.ky_ufo_keys import ConsoleUpKey
 from scripts.ky_ufo_source import HEARTBEAT, VIDEO_PEER, camera_local_address
 
 
@@ -29,13 +30,20 @@ def bench_packets():
     encoder = Encoder()
     model = CooingdvRcModel()
     neutral = encoder.build_control_packet(model)
-    model.takeoff()
-    start = encoder.build_control_packet(model)
+    # A quarter of this model's above-center stick travel. Motor power and the
+    # physical start threshold cannot be inferred from a stick value.
+    model.throttle = model.center_value + (model.max_control_value - model.center_value) // 4
+    up = encoder.build_control_packet(model)
+    model.throttle = model.center_value
     model.emergency_stop()
     cutoff = encoder.build_control_packet(model)
-    if len({neutral, start, cutoff}) != 3:
-        raise RuntimeError("Control encoder did not distinguish neutral, start and cutoff.")
-    return neutral, start, cutoff
+    if not (len(neutral) == len(up) == len(cutoff) == 21
+            and up[5] > neutral[5]
+            and up[:5] == neutral[:5] and up[6:19] == neutral[6:19]
+            and up[7:9] == b"\x00\x00" and cutoff[3:7] == neutral[3:7]
+            and cutoff[7:9] == b"\x02\x00"):
+        raise RuntimeError("Unexpected GL throttle or cutoff encoding. Check cancelled.")
+    return up, cutoff
 
 
 def verify_peer(link):
@@ -58,12 +66,14 @@ def verify_peer(link):
     raise RuntimeError("No fresh GL ID 101 confirmation. Motor check cancelled.")
 
 
-def pulse(link, neutral, start, cutoff, wait=time.sleep):
-    # Never retry the toggle. A return from UDP send is not an acknowledgement.
+def hold_throttle(link, up, cutoff, key, wait=time.sleep, clock=time.monotonic):
+    frames = 0
     sent_cutoff = 0
+    deadline = clock() + 0.5
     try:
-        for frame in [neutral] * 10 + [start] + [neutral] * 4:
-            link.send(frame)
+        while frames < 10 and clock() < deadline and key.is_held():
+            link.send(up)
+            frames += 1
             wait(0.05)
     finally:
         for _ in range(8):
@@ -78,6 +88,7 @@ def pulse(link, neutral, start, cutoff, wait=time.sleep):
                 continue
         if not sent_cutoff:
             raise RuntimeError("Cutoff transmission failed. Switch the drone off now.")
+    return frames
 
 
 def viewer_request(action, token=None):
@@ -118,23 +129,25 @@ def control_only():
 def main():
     if not sys.stdin.isatty():
         raise RuntimeError("Open the bench check in an interactive terminal.")
-    print("KY UFO | control-only, propeller-free motor check")
-    print("Remove all four propellers, rest the drone on the table, then power it on.")
-    print("Connect Windows to FLOW-UFO-303570 and close KY UFO on the phone.")
-    print("If a shaft keeps spinning after the pulse, switch off the drone.")
-    if input("Type PULSE and press Enter to request one short motor check: ").strip() != "PULSE":
+    print("KY UFO | Up-arrow bench check")
+    print("With power off, remove all four propellers. Set the drone on the table and power it on.")
+    print("Keep the handheld radio controller off. Close KY UFO on the phone and connect Windows to FLOW-UFO-303570.")
+    print("If a shaft keeps spinning after release, switch the drone off.")
+    if input("Type READY and press Enter when the propellers are off: ").strip() != "READY":
         print("Cancelled.")
         return
-    neutral, start, cutoff = bench_packets()
+    key = ConsoleUpKey()
+    up, cutoff = bench_packets()
     address = camera_local_address()
     with control_only(), socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as link:
         link.settimeout(0.5)
         link.bind((address, 0))
         link.connect(VIDEO_PEER)
         verify_peer(link)
-        print("GL 101 replied. Sending one timed control sequence.")
-        pulse(link, neutral, start, cutoff)
-    print("Cutoff transmitted. Check the shafts visually. If any still spin, switch off now.")
+        print("GL 101 replied. Briefly hold the Up arrow now. Release to stop. Escape cancels.", flush=True)
+        key.wait_for_press()
+        frames = hold_throttle(link, up, cutoff, key)
+    print(f"Sent {frames} upward-stick frames and transmitted cutoff. Motor response needs a visual check.")
 
 
 if __name__ == "__main__":
