@@ -5,6 +5,7 @@ it becomes a slide.
 
 | Date | Who | Task given to Codex | What it produced / fixed | Kept? |
 |---|---|---|---|---|
+| 2026-12-04 | Arvind | Prepare TT router setup before losing Wi-Fi | Added offline ESP32 switch and charging instructions plus a grounded SDK battery and router setup utility | Yes |
 | 2026-12-04 | Arvind | Simplify camera login across teammates’ laptops | Replaced OS keyring setup with session logins and optional passphrase-encrypted storage | Yes |
 | 2026-12-03 | Arvind | Test spoken entry and bubble-gun warnings | Two prerecorded OpenAI announcements, a one-shot local toy trigger, laptop playback and an authenticated TC41 speaker option | Yes |
 | 2026-12-03 | Arvind | View the Tapo TC41 on localhost | Local RTSP-to-MJPEG preview and Camera Account setup in the dashboard | Yes |
