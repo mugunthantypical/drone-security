@@ -34,11 +34,11 @@ Aim the Tapo at the entrance so a person can be seen from the head to below the 
 
 | What to show | What the operator should see |
 | --- | --- |
-| Enter wearing staff badge **8** at chest height. | The normal view stays clear. Switch on **Development overlay** to inspect the cleared badge. |
+| Enter wearing staff badge **8** at chest height. | With **Aesthetic overlay** on, an arrival cue fades and the view stays clear. Switch on **Development overlay** to inspect the cleared badge. |
 | Have the next participant enter with lobby-only badge **9**. | The view shows **No room clearance**. An operator can check whether this visit was expected. |
 | Cover the visitor badge so the marker cannot be read. | The normal view clears. With **Development overlay** on, the badge reads **Unverified · no badge**. If the badge overlaps two person boxes, the label reads **Unverified · badge unclear**. |
 | With **Weapon check on**, place the untagged toy on the table, then remove it. Repeat with a phone or a hair dryer. | Look for **Possible weapon · review** while the toy is visible. Check whether the same cue appears for the everyday object and whether it clears when the table is empty. |
 | Hold up the optional printed prop tag. | In **Development overlay**, **Prop tag visible** confirms that the camera can read the tag. Cover it to clear the cue. |
-| Enable **Send snapshots to OpenAI** and introduce a bubble gun, badge, or Squid Game-style mask. For an object already in view, select **Check this frame**. | Watch the timestamped **OpenAI** row beneath the video and compare the reported objects with the reviewed scene. Select **Stop OpenAI snapshots** when finished. |
+| Enable **Send snapshots to OpenAI** and introduce a bubble gun, badge, or Squid Game-style mask. For an object already in view, select **Check this frame**. | Watch the timestamped **OpenAI** row inside **Camera settings** and compare the reported objects with the reviewed scene. Select **Stop OpenAI snapshots** when finished. |
 
 Run these checks from the live camera panel with the patrol idle. The badge, prop-tag, and weapon-appearance checks run locally.

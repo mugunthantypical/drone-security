@@ -3,6 +3,7 @@ import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -120,6 +121,70 @@ def test_snapshot_resize_and_exposure_change():
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("anyio_backend", ["asyncio"])
+@pytest.mark.parametrize("pulse", [True, False])
+async def test_pulse_reviews_first_changed_frame_and_ignores_steady_view(make_rt, monkeypatch, anyio_backend, pulse):
+    np = pytest.importorskip("numpy")
+    feed = live_feed()
+    cfg = make_rt().settings["scene_review"]
+    reviewer = scene_review.SceneReviewer(SimpleNamespace(detect=AsyncMock(return_value=None)), None, **cfg)
+    external = SimpleNamespace(classify=AsyncMock(return_value=[]), close=AsyncMock())
+    reviewer._client = external
+    plain = np.zeros((45, 80, 3), dtype=np.int16)
+    changed = plain.copy()
+    changed[9:16, 10:19] = 180
+    monkeypatch.setattr(scene_review, "_signature", lambda jpg: plain if jpg == b"sample" else changed)
+    monkeypatch.setattr(scene_review, "_snapshot", lambda jpg, _: jpg)
+    try:
+        await reviewer.poll(feed, pulse=pulse)
+        reviewer._views[feed].last_sent = time.monotonic() - cfg["pulse_cooldown_s"] - 0.1
+        feed.jpeg = b"changed"
+        result = await reviewer.poll(feed, pulse=pulse)
+        assert result.state == ("reviewing" if pulse else "watching")
+        await asyncio.gather(*reviewer._tasks)
+        await reviewer.poll(feed, pulse=pulse)
+        if pulse:
+            external.classify.assert_awaited_once_with(b"changed", pulse=True)
+        else:
+            external.classify.assert_not_awaited()
+    finally:
+        await reviewer.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_queued_browser_capture_requires_same_opt_in_session(make_rt, monkeypatch, anyio_backend):
+    feed = live_feed()
+    reviewer = scene_review.SceneReviewer(None, None, **make_rt().settings["scene_review"])
+    release = asyncio.Event()
+    sent = []
+
+    async def classify(image, *, pulse=False):
+        sent.append((image, pulse))
+        await release.wait()
+        return []
+
+    reviewer._client = SimpleNamespace(classify=classify, close=AsyncMock())
+    monkeypatch.setattr(scene_review, "_snapshot", lambda image, _: image)
+    first, second = uuid4(), uuid4()
+    try:
+        await reviewer.poll(feed, check_now=True, pulse=True, session=first)
+        feed.jpeg = b"next"
+        assert (await reviewer.poll(feed, check_now=True, pulse=True, session=first)).queued
+        release.set()
+        await asyncio.gather(*reviewer._tasks)
+        # Switching off stops polling. A fresh tab also cannot submit the old tab's pending image.
+        assert (await reviewer.poll(feed, object_event=True, session=second)).state == "reviewed"
+        assert sent == [(b"sample", True)]
+        assert (await reviewer.poll(feed, object_event=True, pulse=True, session=first)).state == "reviewing"
+        await asyncio.gather(*reviewer._tasks)
+        assert sent == [(b"sample", True), (b"next", True)]
+    finally:
+        release.set()
+        await reviewer.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
 async def test_multiple_viewers_share_an_inflight_sample(make_rt, monkeypatch, anyio_backend):
     feed = live_feed()
     appearance = CameraAppearanceCheck(None, 0.5, make_rt().settings["camera_appearance"]["sample_s"])
@@ -164,7 +229,7 @@ async def test_object_during_cloud_review_keeps_exact_frame(make_rt, monkeypatch
     gate = asyncio.Event()
     sent = []
 
-    async def classify(image):
+    async def classify(image, *, pulse=False):
         sent.append(image)
         await gate.wait()
         return []

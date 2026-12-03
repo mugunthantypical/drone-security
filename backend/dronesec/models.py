@@ -55,12 +55,18 @@ class CameraDrillResult(BaseModel):
     badges: list[DrillBadge]
 
 
+class CameraArrival(BaseModel):
+    count: int
+    already_in_view: bool
+
+
 class CameraDetections(BaseModel):
     stream_id: str
     width: int
     height: int
     people: list[PersonDetection]
     drill: CameraDrillResult | None = None
+    arrival: CameraArrival | None = None
 
 
 class CameraAppearance(BaseModel):

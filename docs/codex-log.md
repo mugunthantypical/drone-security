@@ -14,6 +14,7 @@ it becomes a slide.
 | 2026-12-03 | Arvind | Recognize untagged objects in the Tapo view | Compared local appearance models on toy and household photos, added a local review cue and optional event-triggered OpenAI snapshot labels | Yes |
 | 2026-12-03 | Arvind | Recognize a particular bubble gun from different views | Matched four local reference photos, checked real OpenAI responses, and verified both recognition paths on the physical TC41 feed | Yes |
 | 2026-12-03 | Arvind | Speed up camera alerts, simplify the live view and control the TC41 | Streamed local object cues, captured priority snapshots, added a development overlay and verified four local pan/tilt steps with position readback | Yes |
+| 2026-12-03 | Arvind | Add an independent aesthetic overlay and an optional faster review switch | Local arrival labels, object and access cues, session-scoped Pulse processing and tests for timing, opt-in and provider fallback | Yes |
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

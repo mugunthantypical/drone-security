@@ -15,12 +15,16 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   cameras: () => req<CameraStatus[]>("/api/cameras"),
   cameraDetections: (id: string, signal: AbortSignal, drill = false) =>
-    req<CameraDetections | null>(`/api/cameras/${id}/detections${drill ? "?drill=true" : ""}`, { cache: "no-store", signal }),
+    req<CameraDetections | null>(`/api/cameras/${id}/detections?activity=true${drill ? "&drill=true" : ""}`, { cache: "no-store", signal }),
   cameraAppearance: (id: string, signal: AbortSignal) =>
     req<CameraAppearance | null>(`/api/cameras/${id}/appearance`, { cache: "no-store", signal }),
-  cameraSceneReview: (id: string, signal: AbortSignal, trigger: "auto" | "manual" | "object" = "auto") =>
-    req<CameraSceneReview | null>(`/api/cameras/${id}/scene-review${{ auto: "", manual: "?now=true", object: "?object_event=true" }[trigger]}`,
-      { method: "POST", cache: "no-store", signal }),
+  cameraSceneReview: (id: string, signal: AbortSignal, trigger: "auto" | "manual" | "object", pulse: boolean, session: string) => {
+    const query = new URLSearchParams({ session });
+    if (pulse) query.set("pulse", "true");
+    if (trigger === "manual") query.set("now", "true");
+    if (trigger === "object") query.set("object_event", "true");
+    return req<CameraSceneReview | null>(`/api/cameras/${id}/scene-review?${query}`, { method: "POST", cache: "no-store", signal });
+  },
   cameraPosition: (id: string, signal: AbortSignal) =>
     req<CameraPosition>(`/api/cameras/${id}/pan-tilt`, { cache: "no-store", signal }),
   moveCamera: (id: string, direction: CameraDirection) =>

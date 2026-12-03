@@ -27,6 +27,7 @@ def test_sends_one_scoped_frame_and_validates_objects(reviewer, monkeypatch, lab
 
     async def parse(**request):
         assert request["store"] is False and request["model"] == "vision-model"
+        assert request["service_tier"] == "default"
         assert request["max_output_tokens"] <= 512
         assert len(request["input"]) == 1
         image, = request["input"][0]["content"]
@@ -58,3 +59,14 @@ def test_provider_error_hides_frame_and_key(reviewer, monkeypatch):
     with pytest.raises(SceneReviewUnavailable) as exc:
         asyncio.run(reviewer.classify(b"private-data"))
     assert "private-data" not in str(exc.value)
+
+
+def test_pulse_uses_priority_and_recovers_from_rejected_tier(reviewer, monkeypatch):
+    response = SimpleNamespace(status="completed", output=[], output_parsed=SimpleNamespace(labels=["bubble_gun"]))
+    rejected = RuntimeError("unsupported option")
+    rejected.status_code, rejected.param = 400, "service_tier"
+    parse = AsyncMock(side_effect=[response, rejected, response, response])
+    monkeypatch.setattr(reviewer, "_get_client", lambda: SimpleNamespace(responses=SimpleNamespace(parse=parse)))
+    for _ in range(3):
+        assert asyncio.run(reviewer.classify(b"test", pulse=True)) == ["bubble_gun"]
+    assert [call.kwargs["service_tier"] for call in parse.await_args_list] == ["priority", "priority", "default", "default"]

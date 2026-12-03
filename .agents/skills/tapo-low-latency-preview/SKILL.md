@@ -20,7 +20,8 @@ description: Integrate an RTSP-capable Tapo camera with the Drone Security dashb
 
 ## Inspect alerts and move the camera
 
-- Keep **Development overlay** off for a quiet view. Enable **Room access** on the intended room camera. A local appearance event can supply its original JPEG to an opted-in snapshot review while the preview continues. Preserve the distinction between local alerts and timestamped cloud observations.
+- Use **Aesthetic overlay** for brief arrivals and small object or access labels. **Development overlay** independently controls the diagnostic boxes and scores. Enable **Room access** on the intended room camera. A local appearance event can supply its original JPEG to an opted-in snapshot review while the preview continues. Preserve the distinction between local alerts and timestamped cloud observations.
+- Local monitoring runs without OpenAI requests. **Pulse** in **Camera settings** opts the selected camera into shorter event intervals and priority processing. Keep paid modes off when testing locally and use a fake provider to exercise dispatch and queued frames.
 - For an operator-requested direction, find the live camera ID with `GET /api/cameras` on localhost. Read `GET /api/cameras/{id}/pan-tilt` to obtain its current position. Call `POST /api/cameras/{id}/pan-tilt` with `{"direction":"left"}` or `right`, `up`, or `down`. The OpenAPI operation ID is `move_camera_view`. Each request changes one axis by one bounded step. A subsequent GET reads the camera's reported position. A 409 means the previous step is still in progress.
 - Use the fixed-camera controller for these moves. The patrol agent handles drone flight separately. For movement verification, record the starting pan and tilt and check the final readback after returning the camera.
 

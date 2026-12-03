@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { CameraAppearance, CameraDetections, CameraSceneReview, CameraStatus, DrillBadge, SceneLabel } from "../lib/types";
-
+import type { CameraAppearance, CameraDetections, CameraSceneReview, CameraStatus, DrillBadge } from "../lib/types";
 import { CameraPanTilt } from "./CameraPanTilt";
+import { sceneNames } from "./CameraReview";
+import { CameraSwitch } from "./CameraSwitch";
 
 function badgeLabel(badge: DrillBadge) {
   const id = `Badge #${badge.marker_id}`;
@@ -116,138 +116,61 @@ function useAppearance(camera: CameraStatus, enabled: boolean, onObject: () => v
   return { hit: enabled ? hit : null, error: enabled ? error : "" };
 }
 
-type Trigger = "auto" | "manual" | "object";
-
-function useReview(camera: CameraStatus, enabled: boolean) {
-  const [review, setReview] = useState<CameraSceneReview | null>(null);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  const request = useRef<(trigger: Trigger) => void>(() => {});
-  useEffect(() => {
-    setReview(null);
-    setSending(false);
-    setError("");
-    if (!enabled) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let latest = 0;
-    let immediate = 0;
-    async function send(trigger: Trigger) {
-      const seq = ++latest;
-      const result = await api.cameraSceneReview(camera.id,
-        AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), trigger);
-      if (seq === latest && !controller.signal.aborted) {
-        setReview(result?.stream_id === camera.stream_id ? result : null);
-        setError("");
-      }
-      return result;
-    }
-    function failed(err: unknown) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Snapshot review unavailable.");
-    }
-    async function poll() {
-      let delay = 430;
-      try {
-        if (!immediate && (await send("auto"))?.state === "unavailable") delay = 3000;
-      } catch (err) {
-        failed(err);
-        delay = 3000;
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, delay);
-      }
-    }
-    request.current = (trigger) => {
-      immediate++;
-      if (trigger === "manual") setSending(true);
-      void send(trigger).catch(failed).finally(() => {
-        immediate--;
-        if (!controller.signal.aborted && trigger === "manual") setSending(false);
-      });
-    };
-    void poll();
-    return () => { request.current = () => {}; controller.abort(); clearTimeout(timer); };
-  }, [camera.id, camera.stream_id, enabled]);
-  const onObject = useCallback(() => request.current("object"), []);
-  return { review: enabled ? review : null, error, sending, onObject, checkNow: () => request.current("manual") };
-}
-
-const sceneNames: Record<SceneLabel, string> = {
-  squid_game_mask: "Squid Game-style mask", badge: "badge", toy_gun: "toy-like gun",
-  bubble_gun: "bubble gun", gun_shaped_object: "gun-shaped object",
+const cueIcons = {
+  arrival: <><circle cx="8" cy="6.3" r="2.5"/><path d="M3.8 15v-1a4.2 4.2 0 0 1 8.4 0v1M14 3h2v13h-2"/></>,
+  toy: <><circle cx="7" cy="11.5" r="4.4"/><circle cx="13.6" cy="5.2" r="2.7"/><path d="M5.2 10.6a2 2 0 0 1 1.7-1.4"/></>,
+  object: <><path d="m9 2 7 7-7 7-7-7z"/><path d="M9 5.8v3.9m0 2v.45"/></>,
+  access: <><rect x="2" y="4" width="14" height="11" rx="2.1"/><circle cx="6.6" cy="8.3" r="1.4"/><path d="M4.4 12a2.5 2.5 0 0 1 4.4 0m1.7-4h3m-3 3h2"/></>,
 };
 
-function SceneReviewKeyForm() {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving) return;
-    const form = event.currentTarget;
-    setSaving(true);
-    setError("");
-    try {
-      await api.saveSceneReviewKey(String(new FormData(form).get("apiKey") ?? "").trim());
-      form.reset();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the API key.");
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <form className="pointer-events-auto flex flex-wrap items-end gap-2 rounded bg-slate-950/95 p-2 text-slate-100" onSubmit={save}>
-      <label className="grid gap-1">OpenAI API key
-        <input name="apiKey" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} required
-               className="w-44 rounded border border-slate-600 bg-slate-900 px-2 py-1" />
-      </label>
-      <button className="rounded bg-sky-700 px-2 py-1 disabled:opacity-50" disabled={saving}>
-        {saving ? "Saving…" : "Save API key"}
-      </button>
-      {error && <p role="alert" className="basis-full text-amber-300">{error}</p>}
-    </form>
-  );
-}
-
-function ReviewStrip({ review, error, sending, checkNow }: ReturnType<typeof useReview>) {
-  const time = review?.captured_at ? new Date(review.captured_at * 1000).toLocaleTimeString() : "";
-  let message = "Watching for a snapshot";
-  if (sending) message = "Capturing frame…";
-  else if (error || review?.state === "unavailable") message = error || review?.detail || "Snapshot review unavailable.";
-  else if (review?.state === "reviewing") message = `Captured ${time} · ${review.queued ? "next in review" : "reviewing"}`;
-  else if (review?.state === "reviewed") {
-    const labels = review.labels.map((label) => sceneNames[label]);
-    message = `Snapshot ${time} · ${labels.join(", ") || "no listed objects"}`;
-  }
-  return <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-800 px-4 py-2 text-xs text-slate-300">
-    <span className="font-semibold text-slate-200">OpenAI</span><span role="status">{message}</span>
-    {review?.needs_key ? <SceneReviewKeyForm /> : <button className="ml-auto text-sky-300 hover:underline disabled:opacity-50"
-      disabled={sending} onClick={checkNow}>Check this frame</button>}
-  </div>;
-}
-
-function AlertChip({ title, detail }: { title: string; detail: string }) {
-  return <span className="camera-alert flex items-center gap-2 rounded-md border border-amber-200/35 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-100 shadow-sm">
-    <svg aria-hidden="true" className="size-3.5 shrink-0 text-amber-300" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <path d="m8 1.8 6.2 11H1.8L8 1.8Z" strokeLinejoin="round"/><path d="M8 5.5v3.6m0 1.4v1"/>
+function CameraCue({ kind, title, detail }: { kind: keyof typeof cueIcons; title?: string; detail?: string }) {
+  const [last, setLast] = useState({ kind, title, detail });
+  useEffect(() => {
+    if (title) setLast({ kind, title, detail });
+  }, [kind, title, detail]);
+  const label = title ? { kind, title, detail } : last;
+  if (!label.title) return null;
+  return <span className={`camera-cue camera-cue--${label.kind}`} data-visible={!!title} aria-hidden={!title}>
+    <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor"
+         strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      {cueIcons[label.kind]}
     </svg>
-    <strong className="font-semibold">{title}</strong><span className="text-slate-300">{detail}</span>
+    <strong>{label.title}</strong>{label.detail && <small>{label.detail}</small>}
   </span>;
 }
 
-export function CameraPreview({ camera, detectPeople, drill, checkWeapon, cloudReview }: {
-  camera: CameraStatus; detectPeople: boolean; drill: boolean; checkWeapon: boolean; cloudReview: boolean;
+function arrivalLabel(result: CameraDetections | null) {
+  const entry = result?.arrival;
+  if (!entry) return undefined;
+  if (entry.already_in_view) return entry.count === 1 ? "Person in view" : `${entry.count} people in view`;
+  if (entry.count > 1) return `${entry.count} people entered`;
+  return result.people.length > 1 ? "Another person entered" : "Person entered";
+}
+
+export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review, onObject }: {
+  camera: CameraStatus; detectPeople: boolean; drill: boolean; checkWeapon: boolean;
+  review: CameraSceneReview | null; onObject: () => void;
 }) {
   const [development, setDevelopment] = useState(false);
-  const people = usePeople(camera, detectPeople && (development || drill), drill);
-  const cloud = useReview(camera, cloudReview);
-  const appearance = useAppearance(camera, checkWeapon, cloud.onObject);
+  const [aesthetic, setAesthetic] = useState(() => {
+    try { return localStorage.getItem("dronesec.aesthetic-overlay") !== "off"; } catch { return true; }
+  });
+  function toggleAesthetic() {
+    setAesthetic(!aesthetic);
+    try { localStorage.setItem("dronesec.aesthetic-overlay", aesthetic ? "off" : "on"); } catch { /* Tab-only preference. */ }
+  }
+  const people = usePeople(camera, detectPeople, drill);
+  const appearance = useAppearance(camera, checkWeapon, onObject);
   const badges = drill ? people.result?.drill?.badges ?? [] : [];
   const wrongZone = badges.some((b) => b.reason === "wrong_zone");
   const unknown = badges.some((b) => b.reason === "unknown");
   const count = people.result?.people.length;
-  const snapshotObject = cloud.review?.state === "reviewed" && cloud.review.captured_at
-    && Math.abs(Date.now() / 1000 - cloud.review.captured_at) <= 10
-    ? cloud.review.labels.find((label) => ["toy_gun", "bubble_gun", "gun_shaped_object"].includes(label)) : null;
+  const snapshotObject = review?.state === "reviewed" && review.captured_at
+    && Math.abs(Date.now() / 1000 - review.captured_at) <= 10
+    ? review.labels.find((label) => ["toy_gun", "bubble_gun", "gun_shaped_object"].includes(label)) : null;
+  const toy = appearance.hit?.bubble_gun;
+  const possible = appearance.hit?.possible_weapon;
+  const objectLabel = toy ? "Bubble gun" : possible ? "Possible weapon" : snapshotObject ? sceneNames[snapshotObject] : undefined;
   return <>
     <div className="relative aspect-video w-full overflow-hidden bg-black" aria-label="Camera preview">
       <img className="size-full object-contain" src={`/api/cameras/${camera.id}/video.mjpg?v=${camera.stream_id}`}
@@ -258,30 +181,25 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, cloudR
           YOLO · {count} {count === 1 ? "person" : "people"}{people.result.drill?.prop_visible && " · Prop tag visible"}
         </div>
       </>}
-      <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5">
-        {appearance.hit?.bubble_gun
-          ? <AlertChip title="Bubble gun" detail="Photo match" />
-          : appearance.hit?.possible_weapon ? <AlertChip title="Possible weapon" detail="Review" />
-          : snapshotObject ? <AlertChip title={sceneNames[snapshotObject]} detail="Recent snapshot" /> : null}
-        {wrongZone && <AlertChip title="No room clearance" detail="Wrong zone" />}
-        {unknown && <AlertChip title="Unregistered badge" detail="Check access" />}
-      </div>
+      {aesthetic && <div aria-live="polite" aria-atomic="true" className="camera-cues">
+        <CameraCue kind={toy || (!possible && snapshotObject === "bubble_gun") ? "toy" : "object"}
+                   title={objectLabel} detail={toy ? "Photo match" : possible ? "Review" : "Recent snapshot"} />
+        <CameraCue kind="access" title={wrongZone ? "No room clearance" : undefined} detail="Wrong zone" />
+        <CameraCue kind="access" title={unknown ? "Unregistered badge" : undefined} detail="Check access" />
+        <CameraCue kind="arrival" title={objectLabel || wrongZone || unknown ? undefined : arrivalLabel(people.result)} />
+      </div>}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5">
       <CameraPanTilt id={camera.id} />
-      <button type="button" role="switch" aria-checked={development} aria-label="Development overlay"
-              title="Show person boxes, confidence and diagnostic labels"
-              className="flex items-center gap-2 rounded px-1 py-1 text-xs text-slate-300 hover:text-white"
-              onClick={() => setDevelopment((v) => !v)}>
-        Development overlay
-        <span aria-hidden="true" className={`relative inline-flex h-4 w-7 items-center rounded-full ${development ? "bg-sky-600" : "bg-slate-600"}`}>
-          <span className={`size-3 rounded-full bg-white transition-transform motion-reduce:transition-none ${development ? "translate-x-3.5" : "translate-x-0.5"}`}/>
-        </span>
-      </button>
+      <div role="group" aria-label="Preview overlays" className="flex flex-wrap items-center gap-x-3">
+        <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
+                      checked={aesthetic} onChange={toggleAesthetic}/>
+        <CameraSwitch label="Development overlay" description="Show person boxes, confidence and diagnostic labels."
+                      checked={development} onChange={() => setDevelopment((v) => !v)}/>
+      </div>
     </div>
     {(people.error || appearance.error) && <p role="status" className="px-4 pb-2 text-xs text-amber-300">
       {[people.error, appearance.error].filter(Boolean).join(" ")}
     </p>}
-    {cloudReview && <ReviewStrip {...cloud}/>}
   </>;
 }

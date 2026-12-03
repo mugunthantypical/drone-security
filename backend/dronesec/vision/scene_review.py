@@ -5,6 +5,7 @@ import asyncio
 import os
 import time
 from dataclasses import dataclass
+from uuid import UUID
 from weakref import WeakKeyDictionary
 
 from ..models import CameraSceneReview
@@ -70,10 +71,12 @@ class _Snapshot:
     jpeg: bytes
     captured_at: float
     priority: int  # routine < local object cue < operator
+    pulse: bool
+    session: UUID | None
 
     @classmethod
-    def at(cls, jpeg: bytes, frame_time: float, priority: int):
-        return cls(jpeg, time.time() - max(0, time.monotonic() - frame_time), priority)
+    def at(cls, jpeg: bytes, frame_time: float, priority: int, pulse: bool, session: UUID | None):
+        return cls(jpeg, time.time() - max(0, time.monotonic() - frame_time), priority, pulse, session)
 
 
 @dataclass
@@ -93,11 +96,12 @@ class _View:
     observation: CameraSceneReview | None = None
     task: asyncio.Task | None = None
 
-    def status(self) -> CameraSceneReview:
-        capture = self.pending or self.active
+    def status(self, session: UUID | None) -> CameraSceneReview:
+        pending = self.pending if self.pending and self.pending.session == session else None
+        capture = pending or self.active
         if capture:
             return CameraSceneReview(stream_id=self.epoch, state="reviewing", captured_at=capture.captured_at,
-                                     queued=self.pending is not None)
+                                     queued=pending is not None)
         return self.observation or CameraSceneReview(stream_id=self.epoch, state="watching")
 
     def entered(self, count: int, now: float, absence_s: float) -> bool:
@@ -116,12 +120,14 @@ class _View:
 class SceneReviewer:
     def __init__(self, people: CameraDetector, appearance: CameraAppearanceCheck | None, *, model: str,
                  timeout_s: float, cooldown_s: float, absence_s: float, max_width: int,
-                 pixel_delta: int, block_fraction: float, candidate_confidence: float, signal_reuse_s: float = 0.35):
+                 pixel_delta: int, block_fraction: float, candidate_confidence: float, signal_reuse_s: float = 0.35,
+                 pulse_cooldown_s: float = 2):
         self.people = people
         self.appearance = appearance
         self.model = os.getenv("OPENAI_SCENE_MODEL") or model
         self.timeout_s = timeout_s
         self.cooldown_s = cooldown_s
+        self.pulse_cooldown_s = pulse_cooldown_s
         self.absence_s = absence_s
         self.max_width = max_width
         self.pixel_delta = pixel_delta
@@ -169,20 +175,25 @@ class SceneReviewer:
                     snapshot = await asyncio.to_thread(_snapshot, capture.jpeg, self.max_width)
                     if feed.stream_id != view.epoch or feed.state != "live":
                         return
-                    labels = await client.classify(snapshot)
+                    labels = await client.classify(snapshot, pulse=capture.pulse)
                     view.observation = CameraSceneReview(stream_id=view.epoch, state="reviewed", labels=labels,
                                                          captured_at=capture.captured_at)
                 except SceneReviewUnavailable as exc:
+                    view.pending = None
                     view.observation = CameraSceneReview(stream_id=view.epoch, state="unavailable", detail=str(exc),
                                                          needs_key="key" in str(exc).lower())
                     return
                 except (ImportError, OSError, ValueError, RuntimeError):
+                    view.pending = None
                     view.observation = CameraSceneReview(stream_id=view.epoch, state="unavailable",
                                                          detail="Could not prepare the camera snapshot.")
                     return
+                # A browser-owned queued frame requires another poll from the same opt-in session.
+                if view.pending and view.pending.session is not None:
+                    break
                 view.active, view.pending = view.pending, None
         finally:
-            view.active = view.pending = None
+            view.active = None
             view.task = None
 
     async def _people_count(self, feed: CameraFeed) -> int:
@@ -204,7 +215,8 @@ class SceneReviewer:
                 pass
         return reading
 
-    async def poll(self, feed: CameraFeed, *, check_now: bool = False, object_event: bool = False) -> CameraSceneReview | None:
+    async def poll(self, feed: CameraFeed, *, check_now: bool = False, object_event: bool = False,
+                   pulse: bool = False, session: UUID | None = None) -> CameraSceneReview | None:
         epoch, jpeg, frame_time = feed.stream_id, feed.jpeg, feed.frame_time
         if feed.state != "live" or not epoch or not jpeg:
             return None
@@ -218,20 +230,29 @@ class SceneReviewer:
                 view = self._views[feed] = _View(epoch)
         if feed.stream_id != epoch or feed.state != "live":
             return None
+        cooldown = self.pulse_cooldown_s if pulse else self.cooldown_s
+        if view.task is None and view.pending:
+            pending = view.pending
+            if time.time() - pending.captured_at > self.timeout_s:
+                view.pending = None
+            elif pending.session == session:
+                view.pending = None
+                if not check_now and pending.pulse == pulse:
+                    self._offer(feed, view, client, pending)
         if check_now:
             view.last_sent = time.monotonic()
-            self._offer(feed, view, client, _Snapshot.at(jpeg, frame_time, priority=2))
-            return view.status()
+            self._offer(feed, view, client, _Snapshot.at(jpeg, frame_time, 2, pulse, session))
+            return view.status(session)
         if object_event:
             hit = self.appearance.recent(feed, self.absence_s, positive=True) if self.appearance else None
             now = time.monotonic()
-            if hit and now - view.last_weapon_sent >= self.cooldown_s:
-                self._offer(feed, view, client, _Snapshot.at(hit.jpeg, hit.time, priority=1))
+            if hit and now - view.last_weapon_sent >= cooldown:
+                self._offer(feed, view, client, _Snapshot.at(hit.jpeg, hit.time, 1, pulse, session))
                 view.last_weapon_sent = view.last_sent = now
                 view.last_weapon = True
-            return view.status()
+            return view.status(session)
         if view.sampling:
-            return view.status()
+            return view.status(session)
         view.sampling = True
         try:
             count, reading, signature = await asyncio.gather(
@@ -250,16 +271,16 @@ class SceneReviewer:
             view.previous = signature
             if view.baseline is None:
                 view.baseline = signature
-            if new_object and now - view.last_weapon_sent >= self.cooldown_s:
+            if new_object and now - view.last_weapon_sent >= cooldown:
                 # Keep the exact frame that scored positive, including a brief object reveal.
-                self._offer(feed, view, client, _Snapshot.at(reading.jpeg, reading.time, priority=1))
+                self._offer(feed, view, client, _Snapshot.at(reading.jpeg, reading.time, 1, pulse, session))
                 view.last_weapon_sent = view.last_sent = now
                 view.pending_count, view.baseline = 0, signature
-            elif (entered or changed and settled) and not view.task and now - view.last_sent >= self.cooldown_s:
-                self._offer(feed, view, client, _Snapshot.at(jpeg, frame_time, priority=0))
+            elif (entered or changed and (pulse or settled)) and not view.task and now - view.last_sent >= cooldown:
+                self._offer(feed, view, client, _Snapshot.at(jpeg, frame_time, 0, pulse, session))
                 view.last_sent, view.baseline = now, signature
                 view.pending_count = 0
-            return view.status()
+            return view.status(session)
         finally:
             view.sampling = False
 

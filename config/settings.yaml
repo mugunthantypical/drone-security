@@ -110,6 +110,8 @@ camera_drill:
   prop_id: 0
 
 camera_detection:
+  entry_rearm_s: 2.0            # tolerate a brief missed person before announcing a new arrival
+  entry_label_s: 2.4            # duration of the arrival cue on the aesthetic overlay
   image_size: 512
   confidence: 0.45              # confidence required for a new person
   continuation_confidence: 0.30 # accept a weaker current box near a recent strong one
@@ -128,6 +130,7 @@ scene_review:
   model: gpt-5.4-mini          # override with OPENAI_SCENE_MODEL
   timeout_s: 25
   cooldown_s: 8               # rate limit for routine changes and repeated object cues
+  pulse_cooldown_s: 2         # interval for new scene changes during an opted-in Pulse session
   signal_reuse_s: 0.35        # share recent local predictions across dashboard requests
   absence_s: 3                # debounce brief drops in the person count
   max_width: 960              # longest horizontal snapshot dimension

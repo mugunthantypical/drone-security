@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import re
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -130,14 +131,14 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
                                  headers={"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin"})
 
     @router.get("/{camera_id}/detections", response_model_exclude_unset=True)
-    async def detections(camera_id: str, drill: bool = False) -> CameraDetections | None:
+    async def detections(camera_id: str, drill: bool = False, activity: bool = False) -> CameraDetections | None:
         feed = manager.feeds.get(camera_id)
         if feed is None:
             raise HTTPException(404, "Unknown camera.")
         if drill and camera_drill is None:
             raise HTTPException(503, "Configure room access in settings.yaml.")
         try:
-            return await detector.detect(feed, drill=drill)
+            return await detector.detect(feed, drill=drill, activity=activity)
         except ImportError:
             raise HTTPException(503, "Install the backend dependencies in requirements-detection.txt.") from None
         except Exception:
@@ -187,7 +188,7 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
 
     @router.post("/{camera_id}/scene-review")
     async def check_scene(camera_id: str, response: Response, now: bool = False,
-                          object_event: bool = False) -> CameraSceneReview | None:
+                          object_event: bool = False, pulse: bool = False, session: UUID | None = None) -> CameraSceneReview | None:
         response.headers["Cache-Control"] = "no-store"
         feed = manager.feeds.get(camera_id)
         if feed is None:
@@ -195,7 +196,7 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
         if scene_review is None:
             raise HTTPException(503, "Enable scene_review in settings.yaml.")
         try:
-            return await scene_review.poll(feed, check_now=now, object_event=object_event)
+            return await scene_review.poll(feed, check_now=now, object_event=object_event, pulse=pulse, session=session)
         except Exception:
             log.warning("Could not prepare the local scene review")
             raise HTTPException(503, "Camera review is unavailable. Check the local camera and YOLO setup.") from None

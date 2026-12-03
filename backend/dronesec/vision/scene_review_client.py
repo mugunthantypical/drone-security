@@ -36,6 +36,7 @@ class SceneReviewClient:
         self.timeout_s = timeout_s
         self._api_key = api_key
         self._client = None
+        self._priority_available = True
 
     def _get_client(self):
         if self._client is None:
@@ -51,21 +52,32 @@ class SceneReviewClient:
                                        max_retries=0, timeout=self.timeout_s)
         return self._client
 
-    async def classify(self, jpeg: bytes) -> list[str]:
+    async def _parse(self, client, image: str, pulse: bool):
+        tier = "priority" if pulse and self._priority_available else "default"
+        request = dict(
+            model=self.model, store=False, max_output_tokens=512, instructions=_INSTRUCTIONS,
+            input=[{"role": "user", "content": [
+                {"type": "input_image", "image_url": image, "detail": "high"},
+            ]}],
+            text_format=_Objects,
+        )
+        try:
+            return await client.responses.parse(**request, service_tier=tier)
+        except Exception as exc:
+            # Only a rejected tier parameter is safe to retry without duplicating a paid review.
+            if (tier != "priority" or getattr(exc, "status_code", None) not in (400, 403, 422)
+                    or getattr(exc, "param", None) != "service_tier"):
+                raise
+            self._priority_available = False
+            return await client.responses.parse(**request, service_tier="default")
+
+    async def classify(self, jpeg: bytes, *, pulse: bool = False) -> list[str]:
         """Return visible labels. An empty list is a successful observation."""
         try:
             client = self._get_client()
             data = base64.b64encode(jpeg).decode("ascii")
-            response = await asyncio.wait_for(
-                client.responses.parse(
-                    model=self.model, store=False, max_output_tokens=512, instructions=_INSTRUCTIONS,
-                    input=[{"role": "user", "content": [
-                        {"type": "input_image", "image_url": f"data:image/jpeg;base64,{data}", "detail": "high"},
-                    ]}],
-                    text_format=_Objects,
-                ),
-                timeout=self.timeout_s,
-            )
+            response = await asyncio.wait_for(self._parse(client, f"data:image/jpeg;base64,{data}", pulse),
+                                              timeout=self.timeout_s)
             for item in response.output:
                 if item.type == "message" and any(part.type == "refusal" for part in item.content):
                     raise SceneReviewUnavailable("OpenAI declined this frame.")

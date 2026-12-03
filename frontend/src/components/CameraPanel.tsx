@@ -3,6 +3,8 @@ import type { FormEvent } from "react";
 import { api } from "../lib/api";
 import type { CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
 import { CameraPreview } from "./CameraPreview";
+import { ReviewStrip, useCameraReview } from "./CameraReview";
+import { CameraSwitch } from "./CameraSwitch";
 
 const inputStyle = "w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100";
 const buttonStyle = "rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50";
@@ -113,6 +115,7 @@ export function CameraPanel() {
   const [detectPeople, setDetectPeople] = useState(true);
   const [checkWeapon, setCheckWeapon] = useState(true);
   const [reviewCameraId, setReviewCameraId] = useState<string | null>(null);
+  const [pulseCameraId, setPulseCameraId] = useState<string | null>(null);
   const [roomCameras, setRoomCameras] = useState<string[]>(loadRoomCameras);
 
   useEffect(() => {
@@ -139,7 +142,15 @@ export function CameraPanel() {
 
   const selected = cameras.find((camera) => camera.id === selectedId) ?? cameras[0];
   const drill = !!selected && roomCameras.includes(selected.id) && detectPeople;
-  const cloudReview = !!selected && selected.id === reviewCameraId;
+  const pulse = !!selected && selected.id === pulseCameraId;
+  const reviewMode = pulse ? "pulse" : selected && selected.id === reviewCameraId ? "standard" : "off";
+  const cloudReview = reviewMode !== "off";
+  const review = useCameraReview(reachable && selected?.state === "live" ? selected : undefined, reviewMode);
+
+  function stopSnapshots() {
+    setReviewCameraId(null);
+    setPulseCameraId(null);
+  }
 
   async function update(action: () => Promise<void>) {
     setBusy(true);
@@ -175,7 +186,7 @@ export function CameraPanel() {
             return (
               <button key={camera.id} title={label} aria-label={`${camera.name}, ${label}`} aria-pressed={camera.id === selected?.id}
                       className={`${buttonStyle} flex max-w-full items-center gap-2 border ${camera.id === selected?.id ? "border-sky-500 bg-sky-950" : "border-slate-700 bg-slate-950 hover:border-slate-500"}`}
-                      onClick={() => { if (camera.id !== selected?.id) setReviewCameraId(null); setSelectedId(camera.id); }}>
+                      onClick={() => { if (camera.id !== selected?.id) stopSnapshots(); setSelectedId(camera.id); }}>
                 <CameraIcon />
                 <span className="truncate">{camera.name}</span>
                 <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dot}`} />
@@ -189,7 +200,7 @@ export function CameraPanel() {
         <>
           {reachable && selected.state === "live" ? (
             <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
-                           checkWeapon={checkWeapon} cloudReview={cloudReview} />
+                           checkWeapon={checkWeapon} review={review.review} onObject={review.onObject} />
           ) : (
             <div className="grid aspect-video place-content-center gap-2 bg-slate-950 px-4 text-center text-sm text-slate-300">
               <div className="mx-auto text-slate-500"><CameraIcon /></div>
@@ -215,9 +226,11 @@ export function CameraPanel() {
                 </button>
                 <button className={`${buttonStyle} ${cloudReview ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
                         title="Send camera snapshots to OpenAI when someone enters or the scene changes"
-                        aria-pressed={cloudReview} onClick={() => setReviewCameraId(cloudReview ? null : selected.id)}>
+                        aria-pressed={cloudReview} onClick={() => cloudReview ? stopSnapshots() : setReviewCameraId(selected.id)}>
                   {cloudReview ? "Stop OpenAI snapshots" : "Send snapshots to OpenAI"}
                 </button>
+                <CameraSwitch label="Pulse" checked={pulse} onChange={() => setPulseCameraId(pulse ? null : selected.id)}
+                              description="Send changed scenes to OpenAI sooner with higher-cost priority processing."/>
                 {detectPeople && (
                   <button className={`${buttonStyle} ${drill ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
                           aria-pressed={drill} onClick={() => setRoomCameras((ids) => ids.includes(selected.id)
@@ -250,6 +263,7 @@ export function CameraPanel() {
                       }
                     }}>Remove</button>
             </div>
+            {reachable && selected.state === "live" && cloudReview && <ReviewStrip {...review}/>}
           </details>
         </>
       )}
@@ -259,6 +273,7 @@ export function CameraPanel() {
                       onCancel={() => { setEditor(null); setError(""); }} onSave={(settings) => void update(async () => {
                         const saved = await api.saveCamera(settings, editor === "new" ? undefined : editor.id);
                         remember(saved);
+                        if (saved.id !== selected?.id) stopSnapshots();
                         setSelectedId(saved.id);
                         setEditor(null);
                       })} />

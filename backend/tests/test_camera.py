@@ -197,3 +197,33 @@ async def test_weak_person_box_requires_recent_evidence_on_the_same_feed(make_rt
     assert await observe(door, b"strong", 11.2) == [strong]
     door.stream_id = "door-reconnected"
     assert await observe(door, b"weak", 11.3) == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_arrival_cue_fades_and_rearms_after_absence(make_rt, monkeypatch, anyio_backend):
+    detector = CameraDetector(**make_rt().settings["camera_detection"])
+    person = PersonDetection(box=(1, 1, 20, 30), confidence=0.8)
+    feed = camera.CameraFeed()
+    feed.state, feed.stream_id = "live", "door"
+
+    def predict(history, jpeg, timestamp, drill):
+        return CameraDetections(stream_id=history.stream_id, width=50, height=50, people=[person] * int(jpeg))
+
+    monkeypatch.setattr(detector, "_predict", predict)
+
+    async def sample(count, when):
+        feed.jpeg, feed.frame_time = str(count).encode(), when
+        return (await detector.detect(feed, activity=True)).arrival
+
+    assert (await sample(1, 10)).already_in_view
+    assert (await detector.detect(feed)).arrival is None  # Legacy callers keep their original response.
+    assert (await sample(2, 10.3)).model_dump() == {"count": 1, "already_in_view": False}
+    assert await sample(1, 11.8)
+    assert await sample(2, 12.2)
+    assert await sample(2, 13) is None  # A short missed detection did not restart the label timer.
+    assert await sample(0, 14) is None
+    assert await sample(0, 15) is None
+    assert (await sample(1, 15.2)).model_dump() == {"count": 1, "already_in_view": False}
+    feed.stream_id = "reconnected"
+    assert (await sample(2, 15.3)).model_dump() == {"count": 2, "already_in_view": True}
