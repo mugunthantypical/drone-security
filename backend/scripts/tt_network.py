@@ -9,6 +9,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", type=IPv4Address, default=IPv4Address("192.168.10.1"))
     parser.add_argument("--join-router", action="store_true", help="configure the TT while on its direct Wi-Fi")
+    parser.add_argument("--show-password", action="store_true", help="show the router password as you type or paste it")
     args = parser.parse_args()
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(7)
@@ -26,7 +27,10 @@ def main():
         print(f"Connected to {args.host}. Battery {battery}%.")
         if args.join_router:
             ssid = input("Router Wi-Fi name: ")
-            password = getpass("Router Wi-Fi password (hidden): ")
+            if args.show_password:
+                password = input("Router Wi-Fi password (visible): ")
+            else:
+                password = getpass("Router Wi-Fi password (typing is hidden): ")
             if not ssid or not password or any(c.isspace() for c in ssid + password):
                 raise SystemExit("Use a Wi-Fi name and password without spaces for this SDK setup.")
             try:
@@ -34,7 +38,7 @@ def main():
             except socket.timeout:
                 raise SystemExit("The Wi-Fi link dropped before confirmation. Check the router client list before retrying.")
             if not reply.lower().startswith("ok"):
-                raise SystemExit("Router setup declined. Check the Wi-Fi credentials.")
+                raise SystemExit("The drone did not acknowledge the router command. The password could not be verified.")
             print("Router settings accepted. Set the extension switch to router mode and rejoin your router.")
 
 
