@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../lib/api";
-import type { CameraDetections, CameraStatus, DrillBadge, SceneLabel } from "../lib/types";
+import type { CameraAppearance, CameraDetections, CameraSceneReview, CameraStatus, DrillBadge, SceneLabel } from "../lib/types";
+
+import { CameraPanTilt } from "./CameraPanTilt";
 
 function badgeLabel(badge: DrillBadge) {
   const id = `Badge #${badge.marker_id}`;
@@ -23,7 +25,8 @@ function PersonBoxes({ detections }: { detections: CameraDetections }) {
     <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" viewBox={`0 0 ${width} ${height}`}>
       {people.map(({ box: [left, top, right, bottom], confidence }, index) => {
         const badge = badges.get(index);
-        const { text, color } = badge ? badgeLabel(badge) : { text: `Person ${Math.round(confidence * 100)}%`, color: "#34d399" };
+        const { text: name, color } = badge ? badgeLabel(badge) : { text: "Person", color: "#34d399" };
+        const text = `${name} ${Math.round(confidence * 100)}%`;
         const labelWidth = Math.min(width, fontSize * (0.65 * text.length + 0.65));
         const labelX = Math.min(left, width - labelWidth);
         const labelY = Math.max(0, top - labelHeight);
@@ -42,146 +45,130 @@ function PersonBoxes({ detections }: { detections: CameraDetections }) {
   );
 }
 
-function DetectionOverlay({ camera, drill }: { camera: CameraStatus; drill: boolean }) {
-  const [detections, setDetections] = useState<CameraDetections | null>(null);
-  const [recentlySeen, setRecentlySeen] = useState(false);
+function usePeople(camera: CameraStatus, enabled: boolean, drill: boolean) {
+  const [result, setResult] = useState<CameraDetections | null>(null);
   const [error, setError] = useState("");
-
   useEffect(() => {
-    const request = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let expiry: ReturnType<typeof setTimeout>;
-    let recentExpiry: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      try {
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
-        const result = await api.cameraDetections(camera.id, signal, drill);
-        if (request.signal.aborted) return;
-        const current = result?.stream_id === camera.stream_id ? result : null;
-        if (current?.people.length) {
-          clearTimeout(recentExpiry);
-          setRecentlySeen(true);
-          recentExpiry = setTimeout(() => setRecentlySeen(false), 650);
-        } else if (!current) {
-          setRecentlySeen(false);
-        }
-        setDetections(current);
-        setError("");
-        clearTimeout(expiry);
-        // Clear labels if the next prediction hangs while the video keeps moving.
-        expiry = setTimeout(() => { setDetections(null); setRecentlySeen(false); }, 1000);
-        timer = setTimeout(refresh, 150);
-      } catch (err) {
-        if (request.signal.aborted) return;
-        setDetections(null);
-        setRecentlySeen(false);
-        setError(err instanceof Error ? err.message : "YOLO is unavailable.");
-        timer = setTimeout(refresh, 1500);
-      }
-    };
-    void refresh();
-    return () => {
-      request.abort();
-      clearTimeout(timer);
-      clearTimeout(expiry);
-      clearTimeout(recentExpiry);
-    };
-  }, [camera.id, camera.stream_id, drill]);
-
-  const count = detections?.people.length;
-  const countLabel = count === undefined ? "Waiting for YOLO…" : count === 0 && recentlySeen
-    ? "Person seen just now · rechecking" : `YOLO · ${count} ${count === 1 ? "person" : "people"}`;
-  return (
-    <>
-      {detections && <PersonBoxes detections={detections} />}
-      <div role="status" className="pointer-events-none absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-1.5 text-xs font-medium">
-        <span className="rounded bg-slate-950/90 px-2 py-1 text-slate-100">{error || countLabel}</span>
-        {detections?.drill?.prop_visible && (
-          <span className="rounded bg-slate-950/90 px-2 py-1 text-slate-100">Prop tag visible</span>
-        )}
-        <span className="sr-only">{detections?.drill?.badges.map((badge) => badgeLabel(badge).text).join(", ")}</span>
-      </div>
-    </>
-  );
-}
-
-function useCameraReading<T extends { stream_id: string }>(
-  camera: CameraStatus,
-  fetchReading: (id: string, signal: AbortSignal, now: boolean) => Promise<T | null>,
-  intervalMs: number,
-  freshnessMs: number,
-) {
-  const [reading, setReading] = useState<{ value: T | null; error: string }>({ value: null, error: "" });
-  const requestNow = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
+    setResult(null);
+    setError("");
+    if (!enabled) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
-    let inFlight = false;
-    let pendingManual = false;
-    const poll = async (now = false) => {
-      if (inFlight) {
-        pendingManual ||= now;
-        return;
-      }
-      inFlight = true;
-      let delay = intervalMs;
+    async function refresh() {
       const started = performance.now();
+      let delay = 250;
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-        const result = await fetchReading(camera.id, signal, now);
-        if (controller.signal.aborted || pendingManual) return;
+        const data = await api.cameraDetections(camera.id, signal, drill);
+        if (controller.signal.aborted) return;
+        setResult(data?.stream_id === camera.stream_id ? data : null);
+        setError("");
         clearTimeout(expiry);
-        const freshFor = freshnessMs - (performance.now() - started);
-        if (result && result.stream_id === camera.stream_id && freshFor > 0) {
-          setReading({ value: result, error: "" });
-          expiry = setTimeout(() => setReading({ value: null, error: "" }), freshFor);
-        } else {
-          setReading({ value: null, error: "" });
-        }
+        expiry = setTimeout(() => setResult(null), 1000);
       } catch (err) {
         if (controller.signal.aborted) return;
-        clearTimeout(expiry);
-        setReading({ value: null, error: err instanceof Error ? err.message : "The camera service is unavailable." });
-        delay = 5000;
+        setResult(null);
+        setError(err instanceof Error ? err.message : "Person detection unavailable.");
+        delay = 2000;
       } finally {
-        inFlight = false;
-        if (!controller.signal.aborted) {
-          const manual = pendingManual;
-          pendingManual = false;
-          timer = setTimeout(() => void poll(manual), manual ? 0 : delay);
-        }
+        if (!controller.signal.aborted) timer = setTimeout(refresh, Math.max(0, delay - (performance.now() - started)));
       }
-    };
-    requestNow.current = () => {
-      clearTimeout(timer);
-      setReading({ value: null, error: "" });
-      void poll(true);
-    };
-    void poll();
-    return () => {
-      requestNow.current = null;
-      controller.abort();
-      clearTimeout(timer);
-      clearTimeout(expiry);
-    };
-  }, [camera.id, camera.stream_id, fetchReading, intervalMs, freshnessMs]);
-  return { ...reading, checkNow: () => requestNow.current?.() };
+    }
+    void refresh();
+    return () => { controller.abort(); clearTimeout(timer); clearTimeout(expiry); };
+  }, [camera.id, camera.stream_id, enabled, drill]);
+  return { result: enabled ? result : null, error: enabled ? error : "" };
 }
 
-function AppearanceOverlay({ camera }: { camera: CameraStatus }) {
-  const { value, error } = useCameraReading(camera, api.cameraAppearance, 500, 3000);
-  if (value && !value.possible_weapon && !value.bubble_gun) return null;
-  return (
-    <div role="status" className="flex flex-wrap gap-1.5">
-      {value?.bubble_gun && <span className="rounded bg-sky-950/95 px-2 py-1 text-sky-100">Bubble gun · photo match</span>}
-      {value?.possible_weapon && <span className="rounded bg-amber-300 px-2 py-1 text-slate-950">Possible weapon · review</span>}
-      {!value && <span className="rounded bg-slate-950/90 px-2 py-1 text-slate-100">
-        {error ? `Weapon check unavailable. ${error}` : "Waiting for weapon check…"}
-      </span>}
-    </div>
-  );
+function useAppearance(camera: CameraStatus, enabled: boolean, onObject: () => void) {
+  const [hit, setHit] = useState<CameraAppearance | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setHit(null);
+    setError("");
+    if (!enabled) return;
+    const source = new EventSource(`/api/cameras/${camera.id}/appearance/events`);
+    let expiry: ReturnType<typeof setTimeout>;
+    let visible = false;
+    source.onmessage = (event) => {
+      const reading: CameraAppearance = JSON.parse(event.data);
+      if (reading.stream_id !== camera.stream_id) return;
+      setError("");
+      if (reading.possible_weapon || reading.bubble_gun) {
+        setHit(reading);
+        if (!visible) onObject();
+        visible = true;
+        clearTimeout(expiry);
+        expiry = setTimeout(() => { visible = false; setHit(null); }, 550);
+      }
+    };
+    function unavailable() {
+      visible = false;
+      clearTimeout(expiry);
+      setHit(null);
+      setError("Local weapon check unavailable.");
+    }
+    source.onerror = unavailable;
+    source.addEventListener("unavailable", unavailable);
+    return () => { source.close(); clearTimeout(expiry); };
+  }, [camera.id, camera.stream_id, enabled, onObject]);
+  return { hit: enabled ? hit : null, error: enabled ? error : "" };
+}
+
+type Trigger = "auto" | "manual" | "object";
+
+function useReview(camera: CameraStatus, enabled: boolean) {
+  const [review, setReview] = useState<CameraSceneReview | null>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const request = useRef<(trigger: Trigger) => void>(() => {});
+  useEffect(() => {
+    setReview(null);
+    setSending(false);
+    setError("");
+    if (!enabled) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let latest = 0;
+    let immediate = 0;
+    async function send(trigger: Trigger) {
+      const seq = ++latest;
+      const result = await api.cameraSceneReview(camera.id,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), trigger);
+      if (seq === latest && !controller.signal.aborted) {
+        setReview(result?.stream_id === camera.stream_id ? result : null);
+        setError("");
+      }
+      return result;
+    }
+    function failed(err: unknown) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Snapshot review unavailable.");
+    }
+    async function poll() {
+      let delay = 430;
+      try {
+        if (!immediate && (await send("auto"))?.state === "unavailable") delay = 3000;
+      } catch (err) {
+        failed(err);
+        delay = 3000;
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(poll, delay);
+      }
+    }
+    request.current = (trigger) => {
+      immediate++;
+      if (trigger === "manual") setSending(true);
+      void send(trigger).catch(failed).finally(() => {
+        immediate--;
+        if (!controller.signal.aborted && trigger === "manual") setSending(false);
+      });
+    };
+    void poll();
+    return () => { request.current = () => {}; controller.abort(); clearTimeout(timer); };
+  }, [camera.id, camera.stream_id, enabled]);
+  const onObject = useCallback(() => request.current("object"), []);
+  return { review: enabled ? review : null, error, sending, onObject, checkNow: () => request.current("manual") };
 }
 
 const sceneNames: Record<SceneLabel, string> = {
@@ -221,50 +208,80 @@ function SceneReviewKeyForm() {
   );
 }
 
-function CloudReviewOverlay({ camera }: { camera: CameraStatus }) {
-  const { value, error, checkNow } = useCameraReading(camera, api.cameraSceneReview, 1000, 15000);
-  let message = "Waiting for OpenAI review…";
-  if (error || value?.state === "unavailable") {
-    message = `OpenAI review unavailable. ${error || value?.detail || "Check the backend configuration."}`;
-  } else if (value?.state === "watching") {
-    message = "OpenAI review · watching for a scene change";
-  } else if (value?.state === "reviewing") {
-    message = "OpenAI is reviewing a snapshot…";
-  } else if (value?.state === "reviewed") {
-    const labels = value.labels.map((label) => sceneNames[label]).filter(Boolean);
-    const time = value.captured_at ? new Date(value.captured_at * 1000).toLocaleTimeString() : "";
-    message = `Latest OpenAI snapshot ${time} · ${labels.join(", ") || "no listed objects reported"}`;
+function ReviewStrip({ review, error, sending, checkNow }: ReturnType<typeof useReview>) {
+  const time = review?.captured_at ? new Date(review.captured_at * 1000).toLocaleTimeString() : "";
+  let message = "Watching for a snapshot";
+  if (sending) message = "Capturing frame…";
+  else if (error || review?.state === "unavailable") message = error || review?.detail || "Snapshot review unavailable.";
+  else if (review?.state === "reviewing") message = `Captured ${time} · ${review.queued ? "next in review" : "reviewing"}`;
+  else if (review?.state === "reviewed") {
+    const labels = review.labels.map((label) => sceneNames[label]);
+    message = `Snapshot ${time} · ${labels.join(", ") || "no listed objects"}`;
   }
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2 rounded bg-slate-950/90 px-2 py-1 text-slate-100">
-        <span role="status">{message}{value && value.state !== "unavailable" && value.detail && ` · ${value.detail}`}</span>
-        {value && !value.needs_key && (
-          <button className="pointer-events-auto text-sky-300 underline disabled:text-slate-400" disabled={value.state === "reviewing"}
-                  title="Send the latest frame to OpenAI for review" onClick={checkNow}>
-            Check this frame
-          </button>
-        )}
-      </div>
-      {value?.state === "unavailable" && value.needs_key && <SceneReviewKeyForm />}
-    </>
-  );
+  return <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-800 px-4 py-2 text-xs text-slate-300">
+    <span className="font-semibold text-slate-200">OpenAI</span><span role="status">{message}</span>
+    {review?.needs_key ? <SceneReviewKeyForm /> : <button className="ml-auto text-sky-300 hover:underline disabled:opacity-50"
+      disabled={sending} onClick={checkNow}>Check this frame</button>}
+  </div>;
+}
+
+function AlertChip({ title, detail }: { title: string; detail: string }) {
+  return <span className="camera-alert flex items-center gap-2 rounded-md border border-amber-200/35 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-100 shadow-sm">
+    <svg aria-hidden="true" className="size-3.5 shrink-0 text-amber-300" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="m8 1.8 6.2 11H1.8L8 1.8Z" strokeLinejoin="round"/><path d="M8 5.5v3.6m0 1.4v1"/>
+    </svg>
+    <strong className="font-semibold">{title}</strong><span className="text-slate-300">{detail}</span>
+  </span>;
 }
 
 export function CameraPreview({ camera, detectPeople, drill, checkWeapon, cloudReview }: {
   camera: CameraStatus; detectPeople: boolean; drill: boolean; checkWeapon: boolean; cloudReview: boolean;
 }) {
-  return (
-    <div className="relative aspect-video w-full overflow-hidden bg-black">
+  const [development, setDevelopment] = useState(false);
+  const people = usePeople(camera, detectPeople && (development || drill), drill);
+  const cloud = useReview(camera, cloudReview);
+  const appearance = useAppearance(camera, checkWeapon, cloud.onObject);
+  const badges = drill ? people.result?.drill?.badges ?? [] : [];
+  const wrongZone = badges.some((b) => b.reason === "wrong_zone");
+  const unknown = badges.some((b) => b.reason === "unknown");
+  const count = people.result?.people.length;
+  const snapshotObject = cloud.review?.state === "reviewed" && cloud.review.captured_at
+    && Math.abs(Date.now() / 1000 - cloud.review.captured_at) <= 10
+    ? cloud.review.labels.find((label) => ["toy_gun", "bubble_gun", "gun_shaped_object"].includes(label)) : null;
+  return <>
+    <div className="relative aspect-video w-full overflow-hidden bg-black" aria-label="Camera preview">
       <img className="size-full object-contain" src={`/api/cameras/${camera.id}/video.mjpg?v=${camera.stream_id}`}
            alt={`Live view from ${camera.name}`} />
-      {detectPeople && camera.stream_id && <DetectionOverlay key={`${camera.id}:${camera.stream_id}:${drill}`} camera={camera} drill={drill} />}
-      {camera.stream_id && (
-        <div key={`${camera.id}:${camera.stream_id}`} className="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-1.5 text-xs font-medium">
-          {checkWeapon && <AppearanceOverlay camera={camera} />}
-          {cloudReview && <CloudReviewOverlay camera={camera} />}
+      {development && people.result && <>
+        <PersonBoxes detections={people.result} />
+        <div className="pointer-events-none absolute left-3 top-3 rounded bg-slate-950/90 px-2 py-1 text-xs text-slate-100">
+          YOLO · {count} {count === 1 ? "person" : "people"}{people.result.drill?.prop_visible && " · Prop tag visible"}
         </div>
-      )}
+      </>}
+      <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap gap-1.5">
+        {appearance.hit?.bubble_gun
+          ? <AlertChip title="Bubble gun" detail="Photo match" />
+          : appearance.hit?.possible_weapon ? <AlertChip title="Possible weapon" detail="Review" />
+          : snapshotObject ? <AlertChip title={sceneNames[snapshotObject]} detail="Recent snapshot" /> : null}
+        {wrongZone && <AlertChip title="No room clearance" detail="Wrong zone" />}
+        {unknown && <AlertChip title="Unregistered badge" detail="Check access" />}
+      </div>
     </div>
-  );
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5">
+      <CameraPanTilt id={camera.id} />
+      <button type="button" role="switch" aria-checked={development} aria-label="Development overlay"
+              title="Show person boxes, confidence and diagnostic labels"
+              className="flex items-center gap-2 rounded px-1 py-1 text-xs text-slate-300 hover:text-white"
+              onClick={() => setDevelopment((v) => !v)}>
+        Development overlay
+        <span aria-hidden="true" className={`relative inline-flex h-4 w-7 items-center rounded-full ${development ? "bg-sky-600" : "bg-slate-600"}`}>
+          <span className={`size-3 rounded-full bg-white transition-transform motion-reduce:transition-none ${development ? "translate-x-3.5" : "translate-x-0.5"}`}/>
+        </span>
+      </button>
+    </div>
+    {(people.error || appearance.error) && <p role="status" className="px-4 pb-2 text-xs text-amber-300">
+      {[people.error, appearance.error].filter(Boolean).join(" ")}
+    </p>}
+    {cloudReview && <ReviewStrip {...cloud}/>}
+  </>;
 }

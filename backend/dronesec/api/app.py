@@ -48,7 +48,7 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
     appearance = None
     if cfg := rt.settings.get("camera_appearance"):
         reference = BubbleReference(resolve_path(cfg["reference_dir"])) if cfg.get("reference_dir") else None
-        appearance = CameraAppearanceCheck(PropAppearance(resolve_path(cfg["model"])),
+        appearance = CameraAppearanceCheck(PropAppearance(resolve_path(cfg["model"]), cfg.get("cpu_threads", 4)),
                                            cfg["confidence"], cfg["sample_s"], reference)
     scene_review = (SceneReviewer(camera_detector, appearance, **rt.settings["scene_review"])
                     if rt.settings.get("scene_review") else None)
@@ -61,6 +61,8 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
         finally:
             if scene_review:
                 await scene_review.close()
+            if appearance:
+                await appearance.close()
             await cameras.close()
 
     app = FastAPI(title="Drone Security Agent", version="0.1.0", lifespan=lifespan)

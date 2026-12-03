@@ -6,6 +6,14 @@ import { CameraPreview } from "./CameraPreview";
 
 const inputStyle = "w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100";
 const buttonStyle = "rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50";
+const roomCamerasKey = "dronesec.room-access-cameras";
+
+function loadRoomCameras(): string[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(roomCamerasKey) ?? "[]");
+    return Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
+  } catch { return []; }
+}
 
 function CameraIcon() {
   return (
@@ -105,7 +113,12 @@ export function CameraPanel() {
   const [detectPeople, setDetectPeople] = useState(true);
   const [checkWeapon, setCheckWeapon] = useState(true);
   const [reviewCameraId, setReviewCameraId] = useState<string | null>(null);
-  const [drillCameraId, setDrillCameraId] = useState<string | null>(null);
+  const [roomCameras, setRoomCameras] = useState<string[]>(loadRoomCameras);
+
+  useEffect(() => {
+    try { localStorage.setItem(roomCamerasKey, JSON.stringify(roomCameras)); }
+    catch { /* Room selection still works for this tab when storage is unavailable. */ }
+  }, [roomCameras]);
 
   useEffect(() => {
     let active = true;
@@ -125,7 +138,7 @@ export function CameraPanel() {
   }, []);
 
   const selected = cameras.find((camera) => camera.id === selectedId) ?? cameras[0];
-  const drill = !!selected && selected.id === drillCameraId && detectPeople;
+  const drill = !!selected && roomCameras.includes(selected.id) && detectPeople;
   const cloudReview = !!selected && selected.id === reviewCameraId;
 
   async function update(action: () => Promise<void>) {
@@ -184,7 +197,11 @@ export function CameraPanel() {
               {reachable && selected.state === "offline" && <p className="text-slate-400">Reconnecting automatically</p>}
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+          <details className="border-t border-slate-800">
+            <summary className="cursor-pointer px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-100">
+              Camera settings
+            </summary>
+            <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
             {reachable && selected.state === "live" && (
               <>
                 <button className={`${buttonStyle} ${detectPeople ? "bg-emerald-950 text-emerald-300" : "bg-slate-800"}`}
@@ -203,7 +220,8 @@ export function CameraPanel() {
                 </button>
                 {detectPeople && (
                   <button className={`${buttonStyle} ${drill ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
-                          aria-pressed={drill} onClick={() => setDrillCameraId(drill ? null : selected.id)}>
+                          aria-pressed={drill} onClick={() => setRoomCameras((ids) => ids.includes(selected.id)
+                            ? ids.filter((id) => id !== selected.id) : [...ids, selected.id])}>
                     Room access
                   </button>
                 )}
@@ -225,12 +243,14 @@ export function CameraPanel() {
                       if (window.confirm(`Remove ${selected.name} and its saved login?`)) {
                         void update(async () => {
                           await api.removeCamera(selected.id);
+                          setRoomCameras((ids) => ids.filter((id) => id !== selected.id));
                           setCameras((items) => items.filter((item) => item.id !== selected.id));
                           setEditor(null);
                         });
                       }
                     }}>Remove</button>
-          </div>
+            </div>
+          </details>
         </>
       )}
       {editor && (

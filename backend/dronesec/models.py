@@ -8,7 +8,7 @@ import time
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SavedCamera(BaseModel):
@@ -16,6 +16,19 @@ class SavedCamera(BaseModel):
     name: str
     ip: str
     username: str
+
+
+CameraDirection = Literal["left", "right", "up", "down"]
+
+
+class CameraMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direction: CameraDirection
+
+
+class CameraPosition(BaseModel):
+    pan: float = Field(ge=-1, le=1)
+    tilt: float = Field(ge=-1, le=1)
 
 
 class PersonDetection(BaseModel):
@@ -63,6 +76,7 @@ class CameraSceneReview(BaseModel):
     captured_at: float | None = None
     detail: str | None = None
     needs_key: bool = False
+    queued: bool = False
 
 
 class AgentState(str, Enum):

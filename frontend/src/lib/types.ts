@@ -93,6 +93,12 @@ export interface CameraDetections {
   } | null;
 }
 
+export type CameraDirection = "left" | "right" | "up" | "down";
+export interface CameraPosition {
+  pan: number;
+  tilt: number;
+}
+
 export interface CameraAppearance {
   stream_id: string;
   possible_weapon: boolean;
@@ -108,6 +114,7 @@ export interface CameraSceneReview {
   captured_at?: number | null;
   detail?: string | null;
   needs_key?: boolean;
+  queued?: boolean;
 }
 
 export interface DrillBadge {

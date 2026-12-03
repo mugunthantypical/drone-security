@@ -7,13 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 from ..storage.camera_secrets import CameraSecretsUnavailable
-from ..models import CameraAppearance, CameraDetections, CameraSceneReview
+from ..models import CameraAppearance, CameraDetections, CameraMove, CameraPosition, CameraSceneReview
 from ..vision.camera_appearance import CameraAppearanceCheck
 from ..vision.camera_detection import CameraDetector
 from ..vision.camera_drill import CameraDrill, MarkerRole
 from ..vision.camera_discovery import discover_cameras
 from ..vision.cameras import CameraManager, CameraSettings
 from ..vision.scene_review import SceneReviewer
+from ..vision.tapo_ptz import PanTiltBusy, PanTiltUnavailable, TapoPanTilt
 
 
 log = logging.getLogger(__name__)
@@ -93,6 +94,31 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
         except KeyError:
             raise HTTPException(404, "Unknown camera.") from None
 
+    def pan_tilt(camera_id: str) -> TapoPanTilt:
+        feed = manager.feeds.get(camera_id)
+        if feed is None:
+            raise HTTPException(404, "Unknown camera.")
+        if feed.state != "live" or camera_id not in manager.controls:
+            raise HTTPException(503, "Camera movement is unavailable while the camera is offline.")
+        return manager.controls[camera_id]
+
+    @router.get("/{camera_id}/pan-tilt", operation_id="get_camera_position")
+    async def camera_position(camera_id: str) -> CameraPosition:
+        try:
+            return await pan_tilt(camera_id).position()
+        except PanTiltUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
+
+    @router.post("/{camera_id}/pan-tilt", operation_id="move_camera_view")
+    async def move_camera_view(camera_id: str, command: CameraMove) -> CameraPosition:
+        """Move the selected fixed camera one step in the requested direction. Returns the accepted position."""
+        try:
+            return await pan_tilt(camera_id).move(command.direction)
+        except PanTiltBusy as exc:
+            raise HTTPException(409, str(exc)) from None
+        except PanTiltUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
+
     @router.get("/{camera_id}/video.mjpg")
     async def video(camera_id: str):
         feed = manager.feeds.get(camera_id)
@@ -134,6 +160,16 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
             log.exception("Local camera appearance check failed")
             raise HTTPException(503, "Could not run the local appearance model.") from None
 
+    @router.get("/{camera_id}/appearance/events")
+    async def appearance_events(camera_id: str):
+        feed = manager.feeds.get(camera_id)
+        if feed is None:
+            raise HTTPException(404, "Unknown camera.")
+        if appearance is None or feed.state != "live":
+            raise HTTPException(503, "Local appearance check is unavailable.")
+        return StreamingResponse(appearance.events(feed), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
     @router.post("/scene-review/key", status_code=204)
     async def save_review_key(request: Request):
         if scene_review is None:
@@ -150,7 +186,8 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
             raise HTTPException(503, str(exc)) from None
 
     @router.post("/{camera_id}/scene-review")
-    async def check_scene(camera_id: str, response: Response, now: bool = False) -> CameraSceneReview | None:
+    async def check_scene(camera_id: str, response: Response, now: bool = False,
+                          object_event: bool = False) -> CameraSceneReview | None:
         response.headers["Cache-Control"] = "no-store"
         feed = manager.feeds.get(camera_id)
         if feed is None:
@@ -158,7 +195,7 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
         if scene_review is None:
             raise HTTPException(503, "Enable scene_review in settings.yaml.")
         try:
-            return await scene_review.poll(feed, check_now=now)
+            return await scene_review.poll(feed, check_now=now, object_event=object_event)
         except Exception:
             log.warning("Could not prepare the local scene review")
             raise HTTPException(503, "Camera review is unavailable. Check the local camera and YOLO setup.") from None

@@ -1,4 +1,4 @@
-import type { Adaptation, BusEvent, CameraAppearance, CameraDetections, CameraSceneReview, CameraSettings, CameraStatus, Incident, NearbyCamera, PlanItem, Status } from "./types";
+import type { Adaptation, BusEvent, CameraAppearance, CameraDetections, CameraDirection, CameraPosition, CameraSceneReview, CameraSettings, CameraStatus, Incident, NearbyCamera, PlanItem, Status } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
@@ -18,8 +18,13 @@ export const api = {
     req<CameraDetections | null>(`/api/cameras/${id}/detections${drill ? "?drill=true" : ""}`, { cache: "no-store", signal }),
   cameraAppearance: (id: string, signal: AbortSignal) =>
     req<CameraAppearance | null>(`/api/cameras/${id}/appearance`, { cache: "no-store", signal }),
-  cameraSceneReview: (id: string, signal: AbortSignal, now = false) =>
-    req<CameraSceneReview | null>(`/api/cameras/${id}/scene-review${now ? "?now=true" : ""}`, { method: "POST", cache: "no-store", signal }),
+  cameraSceneReview: (id: string, signal: AbortSignal, trigger: "auto" | "manual" | "object" = "auto") =>
+    req<CameraSceneReview | null>(`/api/cameras/${id}/scene-review${{ auto: "", manual: "?now=true", object: "?object_event=true" }[trigger]}`,
+      { method: "POST", cache: "no-store", signal }),
+  cameraPosition: (id: string, signal: AbortSignal) =>
+    req<CameraPosition>(`/api/cameras/${id}/pan-tilt`, { cache: "no-store", signal }),
+  moveCamera: (id: string, direction: CameraDirection) =>
+    req<CameraPosition>(`/api/cameras/${id}/pan-tilt`, { method: "POST", body: JSON.stringify({ direction }) }),
   saveSceneReviewKey: (apiKey: string) =>
     req<void>("/api/cameras/scene-review/key", { method: "POST", body: JSON.stringify({ api_key: apiKey }) }),
   nearbyCameras: () => req<NearbyCamera[]>("/api/cameras/nearby"),

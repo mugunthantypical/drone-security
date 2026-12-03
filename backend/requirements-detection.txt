@@ -1,1 +1,2 @@
 ultralytics>=8.3  # YOLO person detection and ByteTrack for patrol vision
+onnxruntime>=1.20,<2  # CPU inference for the fixed-camera appearance model

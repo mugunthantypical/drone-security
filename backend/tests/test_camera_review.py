@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -68,7 +69,7 @@ async def test_entry_object_change_and_manual_review(make_rt, monkeypatch, anyio
     plain = np.zeros((45, 80, 3), dtype=np.int16)
     added = plain.copy()
     added[9:16, 10:19] = 180  # a stationary handheld object in one part of the scene
-    monkeypatch.setattr(scene_review, "_prepare", lambda jpeg: (added if jpeg == b"changed" else plain, jpeg))
+    monkeypatch.setattr(scene_review, "_signature", lambda jpeg: added if jpeg == b"changed" else plain)
     monkeypatch.setattr(scene_review, "_snapshot", lambda image, _: image)
     try:
         assert (await reviewer.poll(feed)).state == "watching"
@@ -78,7 +79,8 @@ async def test_entry_object_change_and_manual_review(make_rt, monkeypatch, anyio
         assert (await reviewer.poll(feed)).state == "reviewing"
         await asyncio.gather(*reviewer._tasks)
         assert (await reviewer.poll(feed)).labels == ["bubble_gun"]
-        assert "Next snapshot" in (await reviewer.poll(feed, check_now=True)).detail
+        assert (await reviewer.poll(feed, check_now=True)).state == "reviewing"
+        await asyncio.gather(*reviewer._tasks)
         view = reviewer._views[feed]
         view.last_sent -= cfg["cooldown_s"] + 1
         assert (await reviewer.poll(feed)).state == "reviewed"  # same person, unchanged room
@@ -86,20 +88,21 @@ async def test_entry_object_change_and_manual_review(make_rt, monkeypatch, anyio
         assert (await reviewer.poll(feed)).state == "reviewed"
         assert (await reviewer.poll(feed)).state == "reviewing"  # object settles in view
         await asyncio.gather(*reviewer._tasks)
-        assert external.classify.await_count == 2
+        assert external.classify.await_count == 3
         feed.stream_id = "second"
         people.detect.return_value = SimpleNamespace(people=[])
         assert (await reviewer.poll(feed)).labels == []
         assert (await reviewer.poll(feed, check_now=True)).state == "reviewing"
         await asyncio.gather(*reviewer._tasks)
-        assert external.classify.await_count == 3
+        assert external.classify.await_count == 4
         # A borderline shape can request a visual review independently of a new person.
         feed.stream_id = "third"
-        reviewer.appearance = SimpleNamespace(sample_s=0.5, recent=lambda *_: SimpleNamespace(score=0.41, bubble_gun=False))
+        reading = SimpleNamespace(score=0.41, bubble_gun=False, jpeg=feed.jpeg, time=feed.frame_time)
+        reviewer.appearance = SimpleNamespace(recent=lambda *_: reading)
         assert (await reviewer.poll(feed)).state == "reviewing"
         await asyncio.gather(*reviewer._tasks)
         assert (await reviewer.poll(feed)).captured_at is not None
-        assert external.classify.await_count == 4
+        assert external.classify.await_count == 5
     finally:
         await reviewer.close()
 
@@ -109,7 +112,77 @@ def test_snapshot_resize_and_exposure_change():
     np = pytest.importorskip("numpy")
     frame = np.full((720, 1280, 3), 100, np.uint8)
     _, raw = cv2.imencode(".jpg", frame)
-    signature, decoded = scene_review._prepare(raw.tobytes())
+    signature = scene_review._signature(raw.tobytes())
     assert not scene_review._changed(signature, signature + 35, 28, 0.25)
-    small = cv2.imdecode(np.frombuffer(scene_review._snapshot(decoded, 960), np.uint8), cv2.IMREAD_COLOR)
+    small = cv2.imdecode(np.frombuffer(scene_review._snapshot(raw.tobytes(), 960), np.uint8), cv2.IMREAD_COLOR)
     assert small.shape == (540, 960, 3)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_multiple_viewers_share_an_inflight_sample(make_rt, monkeypatch, anyio_backend):
+    feed = live_feed()
+    appearance = CameraAppearanceCheck(None, 0.5, make_rt().settings["camera_appearance"]["sample_s"])
+    started, release = threading.Event(), threading.Event()
+    samples = []
+
+    def infer(jpeg):
+        samples.append(jpeg)
+        started.set()
+        assert release.wait(2)
+        return 0.8, False
+
+    monkeypatch.setattr(appearance, "_check_jpeg", infer)
+    stream = appearance.events(feed)
+    event = asyncio.create_task(anext(stream))
+    try:
+        assert await asyncio.to_thread(started.wait, 2)
+        feed.jpeg, feed.frame_time = b"later", time.monotonic()
+        second = asyncio.create_task(appearance.check(feed))
+        await asyncio.sleep(0)
+        release.set()
+        assert '"possible_weapon":true' in await event
+        assert (await second).possible_weapon
+        assert samples == [b"sample"]
+        feed.stream_id = "reconnected"
+        with pytest.raises(StopAsyncIteration):
+            await anext(stream)
+    finally:
+        release.set()
+        await stream.aclose()
+        await appearance.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_object_during_cloud_review_keeps_exact_frame(make_rt, monkeypatch, anyio_backend):
+    feed = live_feed()
+    appearance = CameraAppearanceCheck(None, 0.5, 0)
+    monkeypatch.setattr(appearance, "_check_jpeg", lambda data: (0.9 if data == b"brief-object" else 0.0, False))
+    people = SimpleNamespace(detect=AsyncMock(side_effect=AssertionError("Fast capture must skip YOLO")))
+    reviewer = scene_review.SceneReviewer(people, appearance, **make_rt().settings["scene_review"])
+    gate = asyncio.Event()
+    sent = []
+
+    async def classify(image):
+        sent.append(image)
+        await gate.wait()
+        return []
+
+    reviewer._client = SimpleNamespace(classify=classify, close=AsyncMock())
+    monkeypatch.setattr(scene_review, "_snapshot", lambda image, _: image)
+    try:
+        assert (await reviewer.poll(feed, check_now=True)).captured_at is not None
+        feed.jpeg, feed.frame_time = b"brief-object", time.monotonic()
+        await appearance.check(feed)
+        feed.jpeg, feed.frame_time = b"empty-again", time.monotonic()
+        await appearance.check(feed)
+        assert (await reviewer.poll(feed, object_event=True)).queued
+        assert (await reviewer.poll(feed, object_event=True)).queued
+        gate.set()
+        await asyncio.gather(*reviewer._tasks)
+        assert sent == [b"sample", b"brief-object"]
+        feed.stream_id = "new-session"
+        assert (await reviewer.poll(feed, object_event=True)).state == "watching"
+    finally:
+        await reviewer.close()

@@ -1,6 +1,6 @@
 ---
 name: tapo-low-latency-preview
-description: Integrate an RTSP-capable Tapo camera with the Drone Security dashboard, preserve the low-latency live preview when changing the camera interface, or troubleshoot a Tapo feed that is offline or delayed.
+description: Integrate an RTSP-capable Tapo camera with the Drone Security dashboard, preserve the low-latency live preview when changing the camera interface, troubleshoot a Tapo feed that is offline or delayed, or move a saved fixed camera on operator request.
 ---
 
 # Tapo low-latency preview
@@ -17,6 +17,12 @@ description: Integrate an RTSP-capable Tapo camera with the Drone Security dashb
 - `backend/dronesec/vision/tapo.py` provides `TapoCameraAccount` and `TapoCameraSource`. Reuse this adapter across Tapo models that expose the local RTSP substream. The TC41 is the verified hardware example.
 - `backend/dronesec/vision/camera.py` defines the blocking `CameraSource` protocol with `open()`, `read_jpeg()`, and `close()`. `CameraFeed.connect(source)` runs those methods sequentially off the event loop. A source returns a fresh JPEG per read and releases its capture on close. Keep OpenCV imports lazy so the simulator starts without camera packages.
 - Keep one capture per camera for all connected browser viewers. Keep `camera.decoder_threads` at `1` in `config/settings.yaml` for the low-latency default. Deliver the latest JPEG immediately through `/api/cameras/{id}/video.mjpg`. Slow viewers can skip older frames. Return a new `stream_id` on each reconnect so the browser starts a new stream. Preserve loopback camera access and same-origin Vite proxying.
+
+## Inspect alerts and move the camera
+
+- Keep **Development overlay** off for a quiet view. Enable **Room access** on the intended room camera. A local appearance event can supply its original JPEG to an opted-in snapshot review while the preview continues. Preserve the distinction between local alerts and timestamped cloud observations.
+- For an operator-requested direction, find the live camera ID with `GET /api/cameras` on localhost. Read `GET /api/cameras/{id}/pan-tilt` to obtain its current position. Call `POST /api/cameras/{id}/pan-tilt` with `{"direction":"left"}` or `right`, `up`, or `down`. The OpenAPI operation ID is `move_camera_view`. Each request changes one axis by one bounded step. A subsequent GET reads the camera's reported position. A 409 means the previous step is still in progress.
+- Use the fixed-camera controller for these moves. The patrol agent handles drone flight separately. For movement verification, record the starting pan and tilt and check the final readback after returning the camera.
 
 ## Verify a change
 

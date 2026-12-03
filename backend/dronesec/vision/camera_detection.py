@@ -26,6 +26,8 @@ class _RecentPeople:
     stream_id: str
     # Only a fresh high-confidence box can seed or renew a continuation window.
     boxes: list[tuple[PersonDetection, float]] = field(default_factory=list)
+    sampled_at: float = float("-inf")
+    result: CameraDetections | None = None
 
     def select(self, candidates: list[PersonDetection], now: float, threshold: float,
                window: float, min_overlap: float) -> list[PersonDetection]:
@@ -65,7 +67,7 @@ class CameraDetector:
         self._lock = asyncio.Lock()
         self._history: WeakKeyDictionary[CameraFeed, _RecentPeople] = WeakKeyDictionary()
 
-    async def detect(self, feed: CameraFeed, *, drill: bool = False) -> CameraDetections | None:
+    async def detect(self, feed: CameraFeed, *, drill: bool = False, reuse_s: float = 0) -> CameraDetections | None:
         async with self._lock:
             stream_id, jpeg = feed.stream_id, feed.jpeg
             if feed.state != "live" or stream_id is None or jpeg is None:
@@ -73,14 +75,23 @@ class CameraDetector:
             history = self._history.get(feed)
             if history is None or history.stream_id != stream_id:
                 history = self._history[feed] = _RecentPeople(stream_id)
-            work = asyncio.create_task(asyncio.to_thread(self._predict, history, jpeg, feed.frame_time, drill))
+            captured = feed.frame_time
+            if (history.result is not None and captured - history.sampled_at <= reuse_s
+                    and (not drill or history.result.drill is not None)):
+                if not drill and history.result.drill is not None:
+                    return CameraDetections(**history.result.model_dump(exclude={"drill"}))
+                return history.result
+            work = asyncio.create_task(asyncio.to_thread(self._predict, history, jpeg, captured, drill))
             try:
                 result = await asyncio.shield(work)
             except asyncio.CancelledError:
                 # Let the native call finish before another request touches the model.
                 await asyncio.gather(work, return_exceptions=True)
                 raise
-            return result if feed.state == "live" and feed.stream_id == stream_id else None
+            if feed.state != "live" or feed.stream_id != stream_id:
+                return None
+            history.result, history.sampled_at = result, captured
+            return result
 
     def _predict(self, history: _RecentPeople, jpeg: bytes, frame_time: float, drill: bool) -> CameraDetections | None:
         import cv2

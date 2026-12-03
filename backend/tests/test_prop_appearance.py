@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -27,6 +28,7 @@ def test_appearance_reads_only_gun_scores_from_letterboxed_rgb(make_rt, monkeypa
         return Network()
 
     monkeypatch.setattr(cv2.dnn, "readNetFromONNX", read_model)
+    monkeypatch.setitem(sys.modules, "onnxruntime", None)
     scorer = PropAppearance(model_path)
     frame = np.full((100, 200, 3), (10, 30, 80), np.uint8)
     assert scorer.score(frame) > make_rt().settings["camera_appearance"]["confidence"]

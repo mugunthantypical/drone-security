@@ -12,6 +12,7 @@ from ..storage import camera_secrets
 from ..storage.db import Store
 from .camera import CameraFeed
 from .tapo import TapoCameraAccount, TapoCameraLogin, TapoCameraSource
+from .tapo_ptz import TapoPanTilt
 
 
 class CameraSettings(TapoCameraLogin):
@@ -21,13 +22,16 @@ class CameraSettings(TapoCameraLogin):
 
 class CameraManager:
     def __init__(self, store: Store, timeout_s: float = 5, decoder_threads: int = 1,
-                 retry_s: float = 3, max_retry_s: float = 30, discovery_s: float = 2) -> None:
+                 retry_s: float = 3, max_retry_s: float = 30, discovery_s: float = 2,
+                 pan_tilt: dict | None = None) -> None:
         self.store = store
         self.discovery_s = discovery_s
         self._source_options = {"timeout_s": timeout_s, "decoder_threads": decoder_threads}
         self._feed_options = {"retry_s": retry_s, "max_retry_s": max_retry_s}
         self._saved: dict[str, SavedCamera] = {}
         self.feeds: dict[str, CameraFeed] = {}
+        self.controls: dict[str, TapoPanTilt] = {}
+        self._ptz_options = pan_tilt or {}
         self._lock = asyncio.Lock()
 
     async def start(self) -> None:
@@ -80,6 +84,7 @@ class CameraManager:
                 raise
             await self.feeds[camera_id].disconnect()
             del self._saved[camera_id], self.feeds[camera_id]
+            self.controls.pop(camera_id, None)
 
     async def reconnect(self, camera_id: str) -> dict:
         async with self._lock:
@@ -87,6 +92,7 @@ class CameraManager:
             return self.status(camera_id)
 
     async def _start_feed(self, camera: SavedCamera, password: str | None = None) -> None:
+        self.controls.pop(camera.id, None)
         feed = self.feeds.get(camera.id)
         if feed is None:
             feed = self.feeds[camera.id] = CameraFeed(**self._feed_options)
@@ -100,6 +106,7 @@ class CameraManager:
             feed.state, feed.message = "error", str(exc)
             return
         account = TapoCameraAccount(ip=camera.ip, username=camera.username, password=password)
+        self.controls[camera.id] = TapoPanTilt(account, **self._ptz_options)
         await feed.connect(TapoCameraSource(account, **self._source_options))
 
     @staticmethod

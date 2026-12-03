@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+@media (prefers-reduced-motion: no-preference) {
+  .camera-alert {
+    animation: camera-alert-in 120ms ease-out;
+  }
+  @keyframes camera-alert-in {
+    from { opacity: 0.8; transform: translateY(2px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
