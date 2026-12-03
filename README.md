@@ -31,7 +31,7 @@ npm install
 npm run dev                                          # http://localhost:5173
 ```
 
-Click **Start patrol**, watch the incidents arrive, press **Confirm** or **False alarm**,
+Open **Drone operations** and click **Start patrol**, watch the incidents arrive, press **Confirm** or **False alarm**,
 and the "Next patrol plan" table updates. `rm data/dronesec.db` resets learned state.
 
 Scenarios (`config/scenarios.yaml`): `intrusion`, `unverified`, `loitering`,
@@ -55,6 +55,28 @@ By default, the backend remembers logins in memory until it exits. The camera re
 **Aesthetic overlay** shows a brief label when the local person count increases. It also labels a bubble-gun match, a possible weapon, or a badge access alert at the lower edge of the video. The arrival label fades after 2.4 seconds. The browser remembers this switch. **Development overlay** independently shows YOLO boxes, confidence and diagnostic badge labels. Both switches control the display. The monitoring controls are inside **Camera settings**.
 
 The four **Pan / tilt** arrows move a compatible camera one step. A local agent can use the same `move_camera_view` operation. Get the saved camera ID from `GET /api/cameras`, read its normalized position with `GET /api/cameras/{id}/pan-tilt`, and send a direction with `POST /api/cameras/{id}/pan-tilt` and JSON such as `{"direction":"left"}`. Supported directions are `left`, `right`, `up` and `down`. The response is the accepted destination. Read the position again after the camera settles to verify movement. The TC41 uses its saved Camera Account and local ONVIF port 2020. [Tapo ONVIF setup](https://www.tp-link.com/us/support/faq/2680/)
+
+### Operations dashboard
+
+**Surveillance** shows the live feeds, camera connections and incident queue. Select an incident to open its report in **Agent decisions**. **Drone operations** shows the patrol plan, simulator or hardware mode, telemetry when available and flight controls. The equipment illustrations identify hardware when video or telemetry is unavailable.
+
+### Live camera incident reports
+
+Each connected fixed camera checks for a person and a gun-shaped object in the same frame. When observations persist for the configured interval, the agent creates a timestamped incident, saves the triggering frame locally and routes a text alert to configured staff. Continuous sightings produce one report until the scene clears. Recognized reference bubble guns are excluded. Everyday objects and unrecognized toys may trigger a report. Monitoring runs while the backend is active, including when the dashboard is closed. The thresholds and timing are in `config/settings.yaml`.
+
+**Agent decisions** shows the observation, rule, staff delivery records and operator review. Use **Acknowledge**, **Confirm** or **False alarm** to record the review. **Download report** exports a text copy. A staff member who has independently verified gunfire can record that fact. **Open police dialer** hands the site's configured number to the device's calling app. **Record police contact** records the operator's separate confirmation of an actual call.
+
+Enter these settings in the project's private `.env` and restart the backend to apply them.
+
+| Local setting | Purpose |
+| --- | --- |
+| `TELEGRAM_CAMERA_BOT_TOKEN` | Bot used by the local preview for fixed-camera alerts |
+| `TELEGRAM_SUPERVISOR_CHAT_ID` | Supervisor destination |
+| `TELEGRAM_MANAGER_CHAT_ID` | Manager destination |
+| `TELEGRAM_SECURITY_CHAT_ID` | Security desk destination |
+| `DRONESEC_POLICE_PHONE` | Verified site emergency number for the operator's dialer. Leave empty to keep the dialer unconfigured. |
+
+Each chat must be able to receive messages from the bot. Roles sharing one chat receive one message per incident. The report tracks which sends Telegram accepted. In standard backend launches the camera notifier can also reuse `TELEGRAM_BOT_TOKEN`. The emergency number can alternatively be set under `response.police_phone` in `config/settings.yaml`.
 
 ### Camera voice test
 

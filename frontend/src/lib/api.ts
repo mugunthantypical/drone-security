@@ -1,4 +1,4 @@
-import type { Adaptation, BusEvent, CameraAppearance, CameraDetections, CameraDirection, CameraPosition, CameraSceneReview, CameraSettings, CameraStatus, CameraVoiceStatus, Incident, NearbyCamera, PlanItem, Status, VoiceCue } from "./types";
+import type { Adaptation, BusEvent, CameraAppearance, CameraDetections, CameraDirection, CameraPosition, CameraSceneReview, CameraSettings, CameraStatus, CameraVoiceStatus, Incident, NearbyCamera, PlanItem, PoliceContactReason, ResponseSettings, Status, VoiceCue } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
@@ -49,6 +49,14 @@ export const api = {
   status: () => req<Status>("/api/status"),
   plan: () => req<PlanItem[]>("/api/plan"),
   incidents: () => req<Incident[]>("/api/incidents"),
+  responseSettings: (signal?: AbortSignal) => req<ResponseSettings>("/api/response/settings", { cache: "no-store", signal }),
+  reportGunfire: (id: string) => req<Incident>(`/api/incidents/${encodeURIComponent(id)}/report-gunfire`, {
+    method: "POST", body: JSON.stringify({ confirmed: true }),
+  }),
+  recordPoliceContact: (id: string, reason?: PoliceContactReason) =>
+    req<Incident>(`/api/incidents/${encodeURIComponent(id)}/police-contact`, {
+      method: "POST", body: JSON.stringify({ contacted: true, reason }),
+    }),
   adaptations: () => req<Adaptation[]>("/api/adaptations"),
   start: () => req("/api/missions/start", { method: "POST", body: "{}" }),
   returnHome: () => req("/api/missions/return", { method: "POST" }),

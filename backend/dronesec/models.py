@@ -75,6 +75,11 @@ class CameraDetections(BaseModel):
     arrival: CameraArrival | None = None
 
 
+class CameraIncidentMonitorStatus(BaseModel):
+    state: Literal["disabled", "waiting", "monitoring", "unavailable"]
+    age_s: float | None = None
+
+
 class CameraAppearance(BaseModel):
     stream_id: str
     possible_weapon: bool
@@ -165,6 +170,29 @@ class RiskAssessment(BaseModel):
     threshold_incident: float
 
 
+StaffRole = Literal["supervisor", "security", "manager"]
+STAFF_ROLES: tuple[StaffRole, ...] = ("supervisor", "security", "manager")
+StaffRouting = Literal["disabled", "unconfigured", "ready"]
+PoliceContactReason = Literal["reported_gunfire", "immediate_danger"]
+
+
+class StaffDelivery(BaseModel):
+    status: Literal["disabled", "unconfigured", "pending", "accepted", "failed"]
+    updated_at: float
+
+
+class ResponseSettings(BaseModel):
+    police_phone: str | None
+    staff: dict[StaffRole, StaffRouting]
+
+
+class CameraDecisionTrace(BaseModel):
+    matched_duration_s: float = Field(ge=0)
+    required_duration_s: float = Field(gt=0)
+    people_in_trigger_frame: int = Field(ge=1)
+    object_threshold: float
+
+
 class Incident(BaseModel):
     id: str
     mission_id: str
@@ -180,7 +208,15 @@ class Incident(BaseModel):
     evidence_path: str | None = None
     summary: str | None = None     # optional LLM-written narrative
     status: str = "open"           # open | acknowledged | confirmed | dismissed
+    camera_id: str | None = None
     notified: list[str] = Field(default_factory=list)
+    staff_deliveries: dict[StaffRole, StaffDelivery] | None = None
+    decision_trace: CameraDecisionTrace | None = None
+    acknowledged_at: float | None = None
+    reviewed_at: float | None = None
+    gunfire_reported_at: float | None = None  # Operator attestation, independent of camera analysis.
+    police_contacted_at: float | None = None
+    police_contact_reason: PoliceContactReason | None = None
 
 
 class FeedbackVerdict(str, Enum):
@@ -208,6 +244,6 @@ class Adaptation(BaseModel):
 
 class Event(BaseModel):
     """Envelope pushed to the dashboard over WebSocket."""
-    type: str  # state | telemetry | assessment | incident | adaptation | log | mission
+    type: str  # state | telemetry | assessment | incident | incident_updated | adaptation | log | mission
     data: dict[str, Any]
     ts: float = Field(default_factory=time.time)

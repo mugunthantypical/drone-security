@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .adapt.feedback import Adapter
 from .agent.agent import SecurityAgent
@@ -20,6 +20,10 @@ from .risk.engine import RiskEngine
 from .safety.guard import SafetyGuard
 from .storage.db import Store
 from .vision.perception import Perception, ScriptedPerception
+
+if TYPE_CHECKING:
+    from .notify.telegram import TelegramNotifier
+
 
 log = logging.getLogger("dronesec")
 
@@ -67,6 +71,7 @@ def build(overrides: dict[str, Any] | None = None, *, scenario: str | None = Non
         perception = VisionPerception(source, s["vision"])
 
     notifiers: list[Notifier] = []
+    camera_notifiers: list[TelegramNotifier] = []
     n = s["notify"]
     if n.get("console"):
         notifiers.append(ConsoleNotifier())
@@ -74,6 +79,7 @@ def build(overrides: dict[str, Any] | None = None, *, scenario: str | None = Non
         notifiers.append(AlarmNotifier())
     if n.get("telegram"):
         from .notify.telegram import TelegramNotifier
+        camera_notifiers.extend(TelegramNotifier.camera_targets_from_env())
         tg = TelegramNotifier.from_env()
         if tg:
             notifiers.append(tg)
@@ -83,7 +89,8 @@ def build(overrides: dict[str, Any] | None = None, *, scenario: str | None = Non
         summarizer = LlmSummarizer.from_env(s["llm"]["model_env"])
 
     incidents = IncidentManager(store, resolve_path(s["storage"]["evidence_dir"]), notifiers,
-                                Severity(n.get("min_severity", "warning")), summarizer)
+                                Severity(n.get("min_severity", "warning")), summarizer,
+                                camera_notifiers=camera_notifiers, camera_telegram_enabled=bool(n.get("telegram")))
     agent = SecurityAgent(drone=drone, perception=perception, guard=SafetyGuard(s["safety"]),
                           risk=RiskEngine(s["risk"], BadgeRegistry(load_yaml("authorized_registry.yaml"))),
                           incidents=incidents, planner=MissionPlanner(s["adapt"], store), store=store,

@@ -12,8 +12,8 @@ from .camera import CameraFeed
 from .prop_appearance import PropAppearance
 
 
-@dataclass
-class _Reading:
+@dataclass(frozen=True)
+class AppearanceReading:
     time: float
     stream_id: str
     jpeg: bytes
@@ -29,11 +29,11 @@ class CameraAppearanceCheck:
         self.sample_s = sample_s
         self.reference = reference
         self._lock = asyncio.Lock()
-        self._recent: WeakKeyDictionary[CameraFeed, _Reading] = WeakKeyDictionary()
-        self._hits: WeakKeyDictionary[CameraFeed, _Reading] = WeakKeyDictionary()
+        self._recent: WeakKeyDictionary[CameraFeed, AppearanceReading] = WeakKeyDictionary()
+        self._hits: WeakKeyDictionary[CameraFeed, AppearanceReading] = WeakKeyDictionary()
         self._sampling: dict[CameraFeed, asyncio.Task] = {}
 
-    def recent(self, feed: CameraFeed, max_age: float, *, positive: bool = False) -> _Reading | None:
+    def recent(self, feed: CameraFeed, max_age: float, *, positive: bool = False) -> AppearanceReading | None:
         item = (self._hits if positive else self._recent).get(feed)
         if item and item.stream_id == feed.stream_id and time.monotonic() - item.time <= max_age:
             return item
@@ -47,7 +47,7 @@ class CameraAppearanceCheck:
             raise ValueError("Invalid camera frame")
         return self.model.score(frame), bool(self.reference and self.reference.matches(frame))
 
-    async def _sample(self, feed: CameraFeed, epoch: str) -> _Reading | None:
+    async def _sample(self, feed: CameraFeed, epoch: str) -> AppearanceReading | None:
         async with self._lock:
             jpeg, captured = feed.jpeg, feed.frame_time
             if feed.state != "live" or feed.stream_id != epoch or not jpeg:
@@ -55,12 +55,12 @@ class CameraAppearanceCheck:
             score, bubble_gun = await asyncio.to_thread(self._check_jpeg, jpeg)
             if feed.state != "live" or feed.stream_id != epoch:
                 return None
-            reading = self._recent[feed] = _Reading(captured, epoch, jpeg, score, bubble_gun)
+            reading = self._recent[feed] = AppearanceReading(captured, epoch, jpeg, score, bubble_gun)
             if score >= self.confidence or bubble_gun:
                 self._hits[feed] = reading
             return reading
 
-    async def _reading(self, feed: CameraFeed) -> _Reading | None:
+    async def reading(self, feed: CameraFeed) -> AppearanceReading | None:
         epoch = feed.stream_id
         if feed.state != "live" or not epoch or not feed.jpeg:
             return None
@@ -81,12 +81,12 @@ class CameraAppearanceCheck:
         item = await asyncio.shield(task)
         return item if item and item.stream_id == feed.stream_id and feed.state == "live" else None
 
-    def _result(self, item: _Reading) -> CameraAppearance:
+    def _result(self, item: AppearanceReading) -> CameraAppearance:
         return CameraAppearance(stream_id=item.stream_id, possible_weapon=item.score >= self.confidence,
                                 bubble_gun=item.bubble_gun)
 
     async def check(self, feed: CameraFeed) -> CameraAppearance | None:
-        item = await self._reading(feed)
+        item = await self.reading(feed)
         return self._result(item) if item else None
 
     async def close(self) -> None:
@@ -99,7 +99,7 @@ class CameraAppearanceCheck:
         while epoch and feed.state == "live" and feed.stream_id == epoch:
             started = time.monotonic()
             try:
-                item = await self._reading(feed)
+                item = await self.reading(feed)
             except (ImportError, OSError, RuntimeError, ValueError):
                 yield 'event: unavailable\ndata: {}\n\n'
                 return

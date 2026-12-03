@@ -51,6 +51,10 @@ class CameraManager:
     def list(self) -> list[dict]:
         return [self.status(camera.id) for camera in self._saved.values()]
 
+    def saved_feeds(self) -> list[tuple[SavedCamera, CameraFeed]]:
+        return [(camera, feed) for camera in self._saved.values()
+                if (feed := self.feeds.get(camera.id)) is not None]
+
     def status(self, camera_id: str) -> dict:
         return {**self._saved[camera_id].model_dump(), **self.feeds[camera_id].status()}
 

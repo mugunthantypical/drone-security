@@ -9,11 +9,35 @@ export interface Telemetry {
   yaw_deg: number;
   x_cm: number;
   y_cm: number;
+  temperature_c?: number | null;
+  ts?: number;
+}
+
+export type StaffRole = "supervisor" | "security" | "manager";
+export type StaffRouteStatus = "ready" | "disabled" | "unconfigured";
+export type PoliceContactReason = "reported_gunfire" | "immediate_danger";
+
+export interface StaffDelivery {
+  status: "pending" | "accepted" | "failed" | "disabled" | "unconfigured";
+  updated_at: number;
+}
+
+export interface ResponseSettings {
+  police_phone: string | null;
+  staff: Record<StaffRole, StaffRouteStatus>;
+}
+
+export interface CameraDecisionTrace {
+  matched_duration_s: number;
+  required_duration_s: number;
+  people_in_trigger_frame: number;
+  object_threshold: number;
 }
 
 export interface Incident {
   id: string;
   mission_id: string;
+  camera_id?: string | null;
   created_at: number;
   checkpoint_id: string;
   zone: string;
@@ -26,6 +50,13 @@ export interface Incident {
   summary: string | null;
   status: "open" | "acknowledged" | "confirmed" | "dismissed" | "escalated";
   notified: string[];
+  decision_trace?: CameraDecisionTrace | null;
+  staff_deliveries?: Partial<Record<StaffRole, StaffDelivery>> | null;
+  acknowledged_at?: number | null;
+  reviewed_at?: number | null;
+  gunfire_reported_at?: number | null;
+  police_contacted_at?: number | null;
+  police_contact_reason?: PoliceContactReason | null;
 }
 
 export interface PlanItem {
@@ -56,10 +87,11 @@ export interface Status {
   checkpoint: string | null;
   telemetry: Telemetry | null;
   estop_latched: boolean;
+  summary?: { mission?: string; outcome?: string };
 }
 
 export interface BusEvent {
-  type: "state" | "telemetry" | "assessment" | "incident" | "adaptation" | "log" | "mission";
+  type: "state" | "telemetry" | "assessment" | "incident" | "incident_updated" | "adaptation" | "log" | "mission";
   data: Record<string, any>;
   ts: number;
 }
@@ -74,11 +106,14 @@ export interface CameraSettings extends NearbyCamera {
   password?: string;
 }
 
+export type CameraIncidentMonitorState = "disabled" | "waiting" | "monitoring" | "unavailable";
+
 export interface CameraStatus extends Omit<CameraSettings, "password"> {
   id: string;
   state: "disconnected" | "connecting" | "live" | "offline" | "error";
   message: string;
   stream_id: string | null;
+  incident_monitor?: { state: CameraIncidentMonitorState; age_s: number | null };
 }
 
 export interface CameraDetections {

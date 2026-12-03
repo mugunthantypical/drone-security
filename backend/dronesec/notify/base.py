@@ -4,6 +4,7 @@ import abc
 import asyncio
 import logging
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from ..models import Incident, Severity
@@ -12,6 +13,11 @@ log = logging.getLogger("dronesec.notify")
 
 
 def format_message(inc: Incident) -> str:
+    if inc.camera_id:
+        observed = datetime.fromtimestamp(inc.created_at).astimezone().isoformat(timespec="seconds")
+        return "\n".join(("Possible firearm · supervisor, security, and manager review requested",
+                          f"Camera: {inc.checkpoint_id}", f"Time: {observed}",
+                          inc.explanation, inc.recommended_action, f"Incident ID: {inc.id}"))
     icon = {"incident": "🚨", "warning": "⚠️"}.get(inc.severity.value, "ℹ️")
     lines = [f"{icon} {inc.severity.value.upper()}: {inc.type.replace('_', ' ')}",
              f"Where: {inc.checkpoint_id} ({inc.zone})",

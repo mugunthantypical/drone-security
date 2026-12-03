@@ -13,6 +13,7 @@ def make_rt(tmp_path):
         rt.store = rt.agent.store = rt.agent.incidents.store = rt.agent.planner.store = rt.adapter.store = store
         rt.agent.incidents.evidence_dir = tmp_path
         rt.agent.incidents.notifiers = []  # no console spam, no Telegram from tests
+        rt.agent.incidents.camera_notifiers = []
         for k, v in settings_overrides.items():
             rt.agent.settings["safety"][k] = v
         return rt

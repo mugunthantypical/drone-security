@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../lib/api";
-import type { CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
+import type { CameraIncidentMonitorState, CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
 import { CameraPreview } from "./CameraPreview";
 import { ReviewStrip, useCameraReview } from "./CameraReview";
 import { CameraSwitch } from "./CameraSwitch";
@@ -10,6 +10,12 @@ import { CameraVoice } from "./CameraVoice";
 const inputStyle = "w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100";
 const buttonStyle = "rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50";
 const roomCamerasKey = "dronesec.room-access-cameras";
+const INCIDENT_MONITOR_STATUS: Record<CameraIncidentMonitorState, string> = {
+  disabled: "Off. Enable in the backend settings.",
+  waiting: "Waiting for camera frames",
+  monitoring: "Active",
+  unavailable: "Unavailable. Check the local detection setup and backend logs.",
+};
 
 function loadRoomCameras(): string[] {
   try {
@@ -106,24 +112,9 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
   );
 }
 
-export function CameraPanel() {
+export function useCameraInventory() {
   const [cameras, setCameras] = useState<CameraStatus[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editor, setEditor] = useState<"new" | CameraStatus | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [reachable, setReachable] = useState(true);
-  const [detectPeople, setDetectPeople] = useState(true);
-  const [checkWeapon, setCheckWeapon] = useState(true);
-  const [reviewCameraId, setReviewCameraId] = useState<string | null>(null);
-  const [pulseCameraId, setPulseCameraId] = useState<string | null>(null);
-  const [roomCameras, setRoomCameras] = useState<string[]>(loadRoomCameras);
-
-  useEffect(() => {
-    try { localStorage.setItem(roomCamerasKey, JSON.stringify(roomCameras)); }
-    catch { /* Room selection still works for this tab when storage is unavailable. */ }
-  }, [roomCameras]);
-
+  const [reachable, setReachable] = useState<boolean | null>(null);
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -141,7 +132,40 @@ export function CameraPanel() {
     return () => { active = false; clearTimeout(timer); };
   }, []);
 
+  return { cameras, setCameras, reachable };
+}
+
+function OfflineCamera({ title, detail, onEdit }: { title: string; detail: string; onEdit?: () => void }) {
+  return <div className="offline-camera">
+    <div className="offline-camera-copy">
+      <div className="offline-camera-signal"><span /> No live feed</div>
+      <h3>{title}</h3>
+      <p>{detail}</p>
+      {onEdit && <button type="button" className="offline-camera-edit" onClick={onEdit}>Edit camera login</button>}
+    </div>
+    <span className="equipment-caption">Camera illustration</span>
+  </div>;
+}
+
+export function CameraPanel({ inventory }: { inventory: ReturnType<typeof useCameraInventory> }) {
+  const { cameras, setCameras, reachable } = inventory;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<"new" | CameraStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [detectPeople, setDetectPeople] = useState(true);
+  const [checkWeapon, setCheckWeapon] = useState(true);
+  const [reviewCameraId, setReviewCameraId] = useState<string | null>(null);
+  const [pulseCameraId, setPulseCameraId] = useState<string | null>(null);
+  const [roomCameras, setRoomCameras] = useState<string[]>(loadRoomCameras);
+
+  useEffect(() => {
+    try { localStorage.setItem(roomCamerasKey, JSON.stringify(roomCameras)); }
+    catch { /* Room selection still works for this tab when storage is unavailable. */ }
+  }, [roomCameras]);
+
   const selected = cameras.find((camera) => camera.id === selectedId) ?? cameras[0];
+  const monitorState = reachable ? selected?.incident_monitor?.state : undefined;
   const drill = !!selected && roomCameras.includes(selected.id) && detectPeople;
   const pulse = !!selected && selected.id === pulseCameraId;
   const reviewMode = pulse ? "pulse" : selected && selected.id === reviewCameraId ? "standard" : "off";
@@ -172,9 +196,9 @@ export function CameraPanel() {
   }
 
   return (
-    <section className="overflow-hidden rounded border border-slate-800 bg-slate-900">
+    <section className="camera-console overflow-hidden">
       <header className="flex items-center justify-between gap-3 px-4 py-3">
-        <h2 className="font-semibold">Cameras</h2>
+        <h2 className="camera-console-title"><CameraIcon /> Camera feeds</h2>
         <button className={`${buttonStyle} bg-sky-600`} disabled={busy || !reachable} onClick={() => { setEditor("new"); setError(""); }}>
           + Add camera
         </button>
@@ -196,18 +220,25 @@ export function CameraPanel() {
           })}
         </div>
       )}
-      {!selected && !editor && reachable && <p className="px-4 pb-4 text-sm text-slate-400">Add a Tapo camera to see its live feed here.</p>}
+      {!selected && !editor && <OfflineCamera
+        title={reachable === null ? "Connecting…" : reachable ? "No cameras connected" : "Camera service offline"}
+        detail={reachable === null ? "Checking for saved cameras." : reachable ? "Add a camera to view the stream and its monitoring status." : "Waiting for the local backend."} />}
       {selected && (
         <>
           {reachable && selected.state === "live" ? (
             <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
                            checkWeapon={checkWeapon} review={review.review} onObject={review.onObject} />
           ) : (
-            <div className="grid aspect-video place-content-center gap-2 bg-slate-950 px-4 text-center text-sm text-slate-300">
-              <div className="mx-auto text-slate-500"><CameraIcon /></div>
-              <p role="status">{reachable ? `${selected.name} · ${connectionLabel(selected)}` : "Camera service unavailable"}</p>
-              {reachable && selected.state === "offline" && <p className="text-slate-400">Reconnecting automatically</p>}
-            </div>
+            <OfflineCamera title={selected.name}
+              onEdit={reachable && selected.state === "error" && !editor && !busy
+                ? () => { setEditor(selected); setError(""); } : undefined}
+              detail={(!reachable && "Camera service unavailable.") ||
+              selected.message || (selected.state === "connecting" ? "Connecting to the camera…" : "Waiting for the camera to reconnect.")} />
+          )}
+          {monitorState && (
+            <p role="status" className="border-t border-slate-800 px-4 py-2 text-xs text-slate-300">
+              <span className="font-medium">Incident monitoring</span> · {INCIDENT_MONITOR_STATUS[monitorState]}
+            </p>
           )}
           <details className="border-t border-slate-800">
             <summary className="cursor-pointer px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-100">
@@ -281,7 +312,7 @@ export function CameraPanel() {
                         setEditor(null);
                       })} />
       )}
-      {(error || selected?.message || (!reachable && !selected)) && (
+      {(error || (selected?.state === "live" && selected.message)) && (
         <p className="px-4 pb-3 text-sm text-amber-300" role="alert">{error || selected?.message || "Camera service unavailable."}</p>
       )}
     </section>

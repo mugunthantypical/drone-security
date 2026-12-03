@@ -23,14 +23,9 @@ class Adapter:
 
     def apply(self, fb: Feedback) -> list[Adaptation]:
         c = self.cfg
-        inc = self.store.incident(fb.incident_id)
-        if inc is None:
-            raise KeyError(fb.incident_id)
-        if inc.status in ("confirmed", "dismissed"):
-            return []  # one verdict per incident: no double counting
-        self.store.save_feedback(fb)
-        inc.status = fb.verdict.value
-        self.store.save_incident(inc)
+        inc = self.store.record_feedback(fb)
+        if inc is None or inc.camera_id is not None:
+            return []
 
         cp = inc.checkpoint_id
         pol = self.store.policy(cp)

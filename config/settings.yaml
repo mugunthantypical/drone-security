@@ -75,6 +75,9 @@ notify:
   telegram: true                # needs TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID in .env
   min_severity: warning         # observation | warning | incident
 
+response:
+  police_phone: ""              # Local dial link fallback if DRONESEC_POLICE_PHONE is empty.
+
 llm:
   # Optional. Writes a plain-language incident summary for the operator.
   # Never in the control loop, never sees motor commands.
@@ -127,6 +130,14 @@ camera_appearance:
   confidence: 0.50
   sample_s: 0.16               # start-to-start interval for local appearance samples
   cpu_threads: 4               # private CPU pool for the ONNX appearance model
+
+camera_incident:
+  enabled: true                 # monitor saved live cameras with the dashboard closed
+  sample_s: 0.5                 # time between fixed-camera review samples
+  confirm_s: 1.2                # sustained co-occurrence before one alert
+  clear_s: 3.0                  # observed clear interval before another alert
+  max_gap_s: 2.0                # stale observations cannot confirm or rearm
+  shutdown_grace_s: 3.0         # allow reports to finish before cancelling them
 
 scene_review:
   model: gpt-5.4-mini          # override with OPENAI_SCENE_MODEL

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
 
 from ..models import CameraArrival, CameraDetections, PersonDetection
-from .camera import CameraFeed
+from .camera import CameraFeed, CameraFrame
 
 if TYPE_CHECKING:
     from .camera_drill import CameraDrill
@@ -84,15 +84,18 @@ class CameraDetector:
         self._history: WeakKeyDictionary[CameraFeed, _RecentPeople] = WeakKeyDictionary()
 
     async def detect(self, feed: CameraFeed, *, drill: bool = False, reuse_s: float = 0,
-                     activity: bool = False) -> CameraDetections | None:
+                     activity: bool = False, frame: CameraFrame | None = None) -> CameraDetections | None:
         async with self._lock:
-            stream_id, jpeg = feed.stream_id, feed.jpeg
-            if feed.state != "live" or stream_id is None or jpeg is None:
+            frame = frame if frame is not None else feed.latest_frame()
+            if frame is None or feed.state != "live" or feed.stream_id != frame.stream_id:
                 return None
+            stream_id, jpeg, captured = frame.stream_id, frame.jpeg, frame.time
             history = self._history.get(feed)
             if history is None or history.stream_id != stream_id:
                 history = self._history[feed] = _RecentPeople(stream_id)
-            captured = feed.frame_time
+            elif captured < history.sampled_at:
+                # A shared appearance sample can be older than the dashboard's last frame.
+                history = _RecentPeople(stream_id)
             if (history.result is not None and captured - history.sampled_at <= reuse_s
                     and (not drill or history.result.drill is not None)):
                 result = history.result

@@ -2,13 +2,15 @@
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from ..storage.camera_secrets import CameraSecretsUnavailable
-from ..models import CameraAppearance, CameraDetections, CameraMove, CameraPosition, CameraSceneReview, CameraVoiceStatus, VoiceCue
+from ..models import (CameraAppearance, CameraDetections, CameraIncidentMonitorStatus, CameraMove, CameraPosition,
+                      CameraSceneReview, CameraVoiceStatus, VoiceCue)
 from ..notify.camera_voice import CLIP_DIR, SpeakerBusy, SpeakerUnavailable
 from ..vision.camera_appearance import CameraAppearanceCheck
 from ..vision.camera_detection import CameraDetector
@@ -34,12 +36,17 @@ def require_local_dashboard(request: Request) -> None:
 
 
 def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill: CameraDrill | None,
-                  appearance: CameraAppearanceCheck | None, scene_review: SceneReviewer | None) -> APIRouter:
+                  appearance: CameraAppearanceCheck | None, scene_review: SceneReviewer | None, *,
+                  incident_status: Callable[[str], CameraIncidentMonitorStatus] | None = None) -> APIRouter:
     router = APIRouter(prefix="/api/cameras", dependencies=[Depends(require_local_dashboard)])
 
     @router.get("")
     async def cameras():
-        return manager.list()
+        cameras = manager.list()
+        if incident_status is not None:
+            for camera in cameras:
+                camera["incident_monitor"] = incident_status(camera["id"]).model_dump()
+        return cameras
 
     @router.get("/voice/clips/{cue}", response_class=FileResponse)
     async def voice_clip(cue: VoiceCue):

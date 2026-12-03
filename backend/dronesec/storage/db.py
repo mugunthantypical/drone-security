@@ -6,10 +6,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, Float, Integer, String, create_engine, select
+from sqlalchemy import JSON, Float, Integer, String, create_engine, func, or_, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from ..models import Adaptation, Feedback, Incident, SavedCamera
+from ..models import Adaptation, Feedback, Incident, PoliceContactReason, SavedCamera, StaffDelivery, StaffRole
 
 
 class Base(DeclarativeBase):
@@ -129,11 +129,60 @@ class Store:
             rows = s.scalars(select(IncidentRow).order_by(IncidentRow.created_at.desc()).limit(limit))
             return [Incident(**r.data) for r in rows]
 
-    # feedback + adaptation
-    def save_feedback(self, fb: Feedback) -> None:
+    def acknowledge_incident(self, incident_id: str) -> None:
         with Session(self.engine) as s, s.begin():
+            s.execute(update(IncidentRow).where(IncidentRow.id == incident_id, IncidentRow.status == "open")
+                      .values(status="acknowledged", data=func.json_set(IncidentRow.data, "$.status", "acknowledged",
+                                                                       "$.acknowledged_at", time.time())))
+
+    def set_incident_notifications(self, incident_id: str, notified: list[str],
+                                   deliveries: dict[StaffRole, StaffDelivery]) -> None:
+        staff_json = json.dumps({role: delivery.model_dump() for role, delivery in deliveries.items()})
+        with Session(self.engine) as s, s.begin():
+            s.execute(update(IncidentRow).where(IncidentRow.id == incident_id)
+                      .values(data=func.json_set(IncidentRow.data, "$.notified", func.json(json.dumps(notified)),
+                                                 "$.staff_deliveries", func.json(staff_json))))
+
+    def record_gunfire(self, incident_id: str) -> bool:
+        with Session(self.engine) as s, s.begin():
+            result = s.execute(update(IncidentRow).where(
+                IncidentRow.id == incident_id,
+                func.json_extract(IncidentRow.data, "$.camera_id").is_not(None),
+                func.json_extract(IncidentRow.data, "$.type") == "possible_firearm",
+                func.json_extract(IncidentRow.data, "$.gunfire_reported_at").is_(None),
+            ).values(data=func.json_set(IncidentRow.data, "$.gunfire_reported_at", time.time())))
+            return result.rowcount == 1
+
+    def record_police_contact(self, incident_id: str, reason: PoliceContactReason | None) -> bool:
+        with Session(self.engine) as s, s.begin():
+            result = s.execute(update(IncidentRow).where(
+                IncidentRow.id == incident_id,
+                func.json_extract(IncidentRow.data, "$.camera_id").is_not(None),
+                func.json_extract(IncidentRow.data, "$.type") == "possible_firearm",
+                or_(IncidentRow.status == "confirmed",
+                    func.json_extract(IncidentRow.data, "$.gunfire_reported_at").is_not(None)),
+                func.json_extract(IncidentRow.data, "$.police_contacted_at").is_(None),
+            ).values(data=func.json_set(IncidentRow.data, "$.police_contacted_at", time.time(),
+                                       "$.police_contact_reason", reason)))
+            return result.rowcount == 1
+
+    # feedback + adaptation
+    def record_feedback(self, fb: Feedback) -> Incident | None:
+        reviewed_at = time.time()
+        with Session(self.engine) as s, s.begin():
+            result = s.execute(update(IncidentRow).where(IncidentRow.id == fb.incident_id,
+                                                         IncidentRow.status.not_in(("confirmed", "dismissed")))
+                               .values(status=fb.verdict.value,
+                                       data=func.json_set(IncidentRow.data, "$.status", fb.verdict.value,
+                                                          "$.reviewed_at", reviewed_at)))
+            row = s.get(IncidentRow, fb.incident_id)
+            if row is None:
+                raise KeyError(fb.incident_id)
+            if result.rowcount == 0:
+                return None
             s.add(FeedbackRow(incident_id=fb.incident_id, verdict=fb.verdict.value, note=fb.note,
-                              operator=fb.operator, ts=time.time()))
+                              operator=fb.operator, ts=reviewed_at))
+            return Incident.model_validate(row.data)
 
     def policy(self, checkpoint_id: str) -> dict[str, float]:
         with Session(self.engine) as s:

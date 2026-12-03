@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from typing import Protocol
 from uuid import uuid4
 
@@ -16,6 +17,13 @@ class CameraSource(Protocol):
     def read_jpeg(self) -> bytes | None: ...
 
     def close(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class CameraFrame:
+    stream_id: str
+    jpeg: bytes
+    time: float
 
 
 class CameraFeed:
@@ -34,6 +42,11 @@ class CameraFeed:
 
     def status(self) -> dict[str, str | None]:
         return {"state": self.state, "message": self.message, "stream_id": self.stream_id}
+
+    def latest_frame(self) -> CameraFrame | None:
+        if self.state != "live" or self.stream_id is None or self.jpeg is None:
+            return None
+        return CameraFrame(self.stream_id, self.jpeg, self.frame_time)
 
     async def connect(self, source: CameraSource) -> None:
         async with self._lock:
