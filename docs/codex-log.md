@@ -27,6 +27,8 @@ Added browser-only keyboard and on-screen input checks to the KY UFO viewer. Doc
 
 Added read-only KY UFO controller identification using status replies to the existing video keepalive.
 
+Added an operator-triggered propeller-free KY UFO motor check and verified the GL encoder and cutoff sequence offline.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`
