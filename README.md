@@ -40,13 +40,21 @@ Scenarios (`config/scenarios.yaml`): `intrusion`, `unverified`, `loitering`,
 
 ## Low-latency Tapo camera preview
 
-The **Tapo camera** panel works with Tapo models that offer the local RTSP substream. The TC41 was used for live verification. The dashboard supports one active camera at a time, and the patrol can stay in `sim` while the camera streams live video.
+The **Cameras** panel works with Tapo models that offer the local RTSP substream. The TC41 was used for live verification. Each saved camera has a connection indicator. Select a camera to see its live feed while the patrol runs in `sim`.
 
 1. From `backend/`, install `python -m pip install -r requirements-camera.txt` in the backend virtual environment.
 2. In the Tapo app, open the camera's settings and create a streaming login under **Advanced Settings → Camera Account**. Find the camera's LAN IP under **Device Info**. [Tapo setup instructions](https://www.tp-link.com/us/support/faq/2680/)
-3. On the same LAN, open the [local dashboard](http://localhost:5173/). Enter the IP and the Camera Account credentials in the **Tapo camera** panel, matching the username's capitalization. Click **Connect camera**. Connection credentials are held in memory for the session.
+3. On the same LAN, open the [local dashboard](http://localhost:5173/) and select **Add camera**. Choose a nearby camera or enter its IP. Enter that device's Camera Account login, matching the username's capitalization, then select **Save & connect**.
 
-[`TapoCameraSource`](backend/dronesec/vision/tapo.py) opens `/stream2` with a single FFmpeg decoder thread. It implements the [`CameraSource`](backend/dronesec/vision/camera.py) interface used by `CameraFeed`. The feed holds only the newest JPEG and wakes viewers as soon as it arrives. Camera timeouts and decoder threads are in [`config/settings.yaml`](config/settings.yaml). See the [Tapo preview agent skill](.agents/skills/tapo-low-latency-preview/SKILL.md) for reuse, verification, and troubleshooting.
+Camera passwords are saved in Windows Credential Manager, macOS Keychain, or the Linux Secret Service. Saved cameras reconnect after a power cycle, network interruption, or dashboard restart. If the camera's IP changes, select **Edit camera** and enter or discover the new address. Leave the password blank to reuse the saved login. **Remove** deletes the saved camera and its credential from the laptop.
+
+[`TapoCameraSource`](backend/dronesec/vision/tapo.py) opens `/stream2` with a single FFmpeg decoder thread. It implements the [`CameraSource`](backend/dronesec/vision/camera.py) interface used by `CameraFeed`. Each camera has one capture shared by all dashboard viewers. The feed holds only the newest JPEG and wakes viewers as soon as it arrives. Camera and retry settings are in [`config/settings.yaml`](config/settings.yaml). See the [Tapo preview agent skill](.agents/skills/tapo-low-latency-preview/SKILL.md) for reuse, verification, and troubleshooting.
+
+### Taking the cameras out
+
+The laptop and cameras need to reach each other on a local network. They can use different Wi-Fi bands on the same LAN. A phone hotspot works if both the laptop and cameras join it and it allows devices to talk to each other. The TC41 needs 2.4 GHz. Switch the camera's network in the Tapo app if **Network Connection → Switch Wi-Fi** is available on its firmware. After moving, edit the saved IP if it changed. [Tapo Wi-Fi switching guide](https://tapo.com/en/faqs/how-to-switch-wi-fi-for-tapo-camera-in-the-tapo-app) · [TC41 specifications](https://static.tp-link.com/upload/product-overview/2024/202405/20240522/TC41%201.0_Datasheet.pdf#page=5)
+
+For repeated trips, put the laptop and cameras on a travel router's Wi-Fi. Set up its 2.4 GHz network and reserve an IP for each camera once. The cameras can use the same Wi-Fi and IPs at each venue, with the phone hotspot supplying internet to the router if needed. Local video can run on the router's LAN without internet.
 
 ## Real hardware
 

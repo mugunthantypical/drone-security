@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from ..config import resolve_path
 from ..models import Feedback, FeedbackVerdict
 from ..runtime import Runtime, build
-from ..vision.camera import CameraFeed
+from ..vision.cameras import CameraManager
 from .camera import camera_router
 
 
@@ -33,20 +33,21 @@ class FeedbackRequest(BaseModel):
 
 def create_app(rt: Runtime | None = None) -> FastAPI:
     rt = rt or build(scenario=os.environ.get("DRONESEC_SCENARIO"), video=os.environ.get("DRONESEC_VIDEO"))
-    camera = CameraFeed()
+    cameras = CameraManager(rt.store, **rt.settings.get("camera", {}))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         try:
+            await cameras.start()
             yield
         finally:
-            await camera.disconnect()
+            await cameras.close()
 
     app = FastAPI(title="Drone Security Agent", version="0.1.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=rt.settings["api"]["cors_origins"],
                        allow_methods=["*"], allow_headers=["*"])
     app.state.rt = rt
-    app.include_router(camera_router(camera, rt.settings.get("camera", {})))
+    app.include_router(camera_router(cameras))
 
     @app.get("/api/status")
     async def status():

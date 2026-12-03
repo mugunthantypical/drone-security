@@ -93,3 +93,6 @@ api:
 camera:
   timeout_s: 5   # RTSP connection and frame read timeout
   decoder_threads: 1  # Avoid buffering extra frames for parallel decoding.
+  retry_s: 3
+  max_retry_s: 30
+  discovery_s: 2

@@ -4,13 +4,34 @@ import time
 from itertools import count
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from dronesec.api.app import create_app
-from dronesec.vision import camera
+from dronesec.storage import camera_secrets
+from dronesec.vision import camera, cameras
 
 
-def test_camera_stream_and_disconnect(make_rt, monkeypatch):
+@pytest.fixture
+def password_vault(monkeypatch):
+    saved = {}
+    monkeypatch.setattr(camera_secrets, "get_password", saved.get)
+    monkeypatch.setattr(camera_secrets, "set_password", saved.__setitem__)
+    monkeypatch.setattr(camera_secrets, "remove_password", lambda camera_id: saved.pop(camera_id, None))
+    return saved
+
+
+def wait_for_camera(client, camera_id, state):
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        camera = next(item for item in client.get("/api/cameras").json() if item["id"] == camera_id)
+        if camera["state"] == state:
+            return camera
+        time.sleep(0.01)
+    pytest.fail(f"Camera did not become {state}: {camera}")
+
+
+def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
     frame_numbers = count()
 
     class Capture:
@@ -56,31 +77,75 @@ def test_camera_stream_and_disconnect(make_rt, monkeypatch):
     monkeypatch.setitem(sys.modules, "cv2", cv2)
     monkeypatch.setattr(camera.CameraFeed, "mjpeg", two_frames)
     with TestClient(create_app(make_rt()), base_url="http://localhost:5173", client=("127.0.0.1", 50000)) as client:
-        assert client.get("/api/camera/video.mjpg").status_code == 503
-        config = {"ip": "192.168.1.50", "username": "Camera", "password": "example@password"}
-        response = client.put("/api/camera", json=config, headers={"Origin": "http://localhost:5173"})
-        assert response.json() == {"state": "connecting", "message": ""}
-        for _ in range(100):
-            if client.get("/api/camera").json()["state"] == "live":
-                break
-            time.sleep(0.01)
-        frame = client.get("/api/camera/video.mjpg")
+        assert client.get("/api/cameras/missing/video.mjpg").status_code == 404
+        config = {"name": "Entrance", "ip": "192.168.1.50", "username": "Camera", "password": "example@password"}
+        response = client.post("/api/cameras", json=config, headers={"Origin": "http://localhost:5173"})
+        assert response.status_code == 201
+        camera_id = response.json()["id"]
+        assert config["password"] not in response.text
+        assert password_vault[camera_id] == config["password"]
+        wait_for_camera(client, camera_id, "live")
+        frame = client.get(f"/api/cameras/{camera_id}/video.mjpg")
         assert frame.headers["content-type"].startswith("multipart/x-mixed-replace")
         assert b"test-jpeg" in frame.content
         assert frame.content.count(b"Content-Type: image/jpeg") == 2
-        assert client.delete("/api/camera").json()["state"] == "disconnected"
+        assert client.delete(f"/api/cameras/{camera_id}").status_code == 204
+        assert client.get("/api/cameras").json() == []
         assert capture.released
+        assert camera_id not in password_vault
 
 
 def test_camera_configuration_is_local_and_redacted(make_rt):
     app = create_app(make_rt())
     with TestClient(app, base_url="http://localhost:5173", client=("127.0.0.1", 50000)) as client:
-        payload = {"ip": "8.8.8.8", "username": "camera", "password": "example-password"}
-        response = client.put("/api/camera", json=payload)
+        payload = {"name": "Entrance", "ip": "8.8.8.8", "username": "camera", "password": "example-password"}
+        response = client.post("/api/cameras", json=payload)
         assert response.status_code == 422
         assert payload["password"] not in response.text
-        assert client.get("/api/camera", headers={"Host": "external.example"}).status_code == 403
-        assert client.get("/api/camera", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
-        assert client.put("/api/camera", json=payload, headers={"Origin": "http://external.example"}).status_code == 403
+        assert client.get("/api/cameras", headers={"Host": "external.example"}).status_code == 403
+        assert client.get("/api/cameras", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+        assert client.post("/api/cameras", json=payload, headers={"Origin": "http://external.example"}).status_code == 403
     with TestClient(app, base_url="http://localhost:5173", client=("192.168.1.20", 50000)) as client:
-        assert client.get("/api/camera").status_code == 403
+        assert client.get("/api/cameras").status_code == 403
+
+
+def test_saved_cameras_reconnect_independently_and_restore(make_rt, monkeypatch, password_vault):
+    active_ips = {"192.168.1.50", "192.168.1.51", "192.168.1.80"}
+    expected = {"192.168.1.50": "door-pass", "192.168.1.51": "desk-pass", "192.168.1.80": "door-pass"}
+
+    class Source:
+        def __init__(self, account, **_options):
+            self.ip = str(account.ip)
+            assert account.password.get_secret_value() == expected[self.ip]
+
+        def open(self):
+            return self.ip in active_ips
+
+        def read_jpeg(self):
+            time.sleep(0.01)
+            return bytes(self.ip, "ascii") if self.ip in active_ips else None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cameras, "TapoCameraSource", Source)
+    rt = make_rt()
+    rt.settings["camera"].update(retry_s=0.05, max_retry_s=0.1)
+    options = {"base_url": "http://localhost:5173", "client": ("127.0.0.1", 50000)}
+    with TestClient(create_app(rt), **options) as client:
+        door = client.post("/api/cameras", json={"name": "Door", "ip": "192.168.1.50", "username": "Door", "password": "door-pass"}).json()
+        desk = client.post("/api/cameras", json={"name": "Desk", "ip": "192.168.1.51", "username": "Desk", "password": "desk-pass"}).json()
+        first_stream = wait_for_camera(client, door["id"], "live")["stream_id"]
+        desk_stream = wait_for_camera(client, desk["id"], "live")["stream_id"]
+        active_ips.remove(door["ip"])
+        wait_for_camera(client, door["id"], "offline")
+        assert wait_for_camera(client, desk["id"], "live")["stream_id"] == desk_stream
+        active_ips.add(door["ip"])
+        assert wait_for_camera(client, door["id"], "live")["stream_id"] != first_stream
+        updated = client.put(f"/api/cameras/{door['id']}", json={"name": "Door", "ip": "192.168.1.80", "username": "Door"})
+        assert updated.status_code == 200
+        assert password_vault[door["id"]] == "door-pass"
+        assert wait_for_camera(client, door["id"], "live")["ip"] == "192.168.1.80"
+    with TestClient(create_app(rt), **options) as client:
+        assert wait_for_camera(client, door["id"], "live")["ip"] == "192.168.1.80"
+        wait_for_camera(client, desk["id"], "live")

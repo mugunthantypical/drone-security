@@ -8,6 +8,7 @@ it becomes a slide.
 | 2026-12-03 | Arvind | View the Tapo TC41 on localhost | Local RTSP-to-MJPEG preview and Camera Account setup in the dashboard | Yes |
 | 2026-12-03 | Arvind | Reduce preview latency | Single-threaded TC41 decoding and immediate delivery of fresh frames | Yes |
 | 2026-12-03 | Arvind | Reuse the fast preview across Tapo cameras | Camera source interface, Tapo RTSP adapter, README setup, and agent skill | Yes |
+| 2026-12-03 | Arvind | Set up and manage more Tapo cameras | Nearby discovery, camera status icons, saved credentials, reconnects, and portable Wi-Fi setup | Yes |
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

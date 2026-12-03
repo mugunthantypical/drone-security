@@ -11,10 +11,9 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 LAN_NETWORKS = tuple(IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
-class TapoCameraAccount(BaseModel):
+class TapoCameraLogin(BaseModel):
     ip: IPv4Address
     username: str = Field(min_length=1, max_length=32)
-    password: SecretStr = Field(min_length=1, max_length=32)
 
     @field_validator("ip")
     @classmethod
@@ -22,6 +21,10 @@ class TapoCameraAccount(BaseModel):
         if not any(address in network for network in LAN_NETWORKS):
             raise ValueError("Enter the camera's private IPv4 address.")
         return address
+
+
+class TapoCameraAccount(TapoCameraLogin):
+    password: SecretStr = Field(min_length=1, max_length=32)
 
     def stream_url(self) -> str:
         user = quote(self.username, safe="")

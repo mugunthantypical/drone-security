@@ -64,7 +64,19 @@ export interface BusEvent {
   ts: number;
 }
 
-export interface CameraStatus {
-  state: "disconnected" | "connecting" | "live" | "error";
+export interface NearbyCamera {
+  ip: string;
+  name: string;
+}
+
+export interface CameraSettings extends NearbyCamera {
+  username: string;
+  password?: string;
+}
+
+export interface CameraStatus extends Omit<CameraSettings, "password"> {
+  id: string;
+  state: "disconnected" | "connecting" | "live" | "offline" | "error";
   message: string;
+  stream_id: string | null;
 }

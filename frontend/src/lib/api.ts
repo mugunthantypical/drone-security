@@ -1,16 +1,26 @@
-import type { Adaptation, BusEvent, CameraStatus, Incident, PlanItem, Status } from "./types";
+import type { Adaptation, BusEvent, CameraSettings, CameraStatus, Incident, NearbyCamera, PlanItem, Status } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  if (!r.ok) {
+    const text = await r.text();
+    let detail: unknown;
+    try { detail = JSON.parse(text).detail; } catch { detail = undefined; }
+    throw new Error(typeof detail === "string" ? detail : `Request failed (${r.status}).`);
+  }
+  if (r.status === 204) return undefined as T;
   return r.json();
 }
 
 export const api = {
-  camera: () => req<CameraStatus>("/api/camera"),
-  connectCamera: (account: { ip: string; username: string; password: string }) =>
-    req<CameraStatus>("/api/camera", { method: "PUT", body: JSON.stringify(account) }),
-  disconnectCamera: () => req<CameraStatus>("/api/camera", { method: "DELETE" }),
+  cameras: () => req<CameraStatus[]>("/api/cameras"),
+  nearbyCameras: () => req<NearbyCamera[]>("/api/cameras/nearby"),
+  saveCamera: (settings: CameraSettings, id?: string) =>
+    req<CameraStatus>(id ? `/api/cameras/${id}` : "/api/cameras", {
+      method: id ? "PUT" : "POST", body: JSON.stringify(settings),
+    }),
+  removeCamera: (id: string) => req<void>(`/api/cameras/${id}`, { method: "DELETE" }),
+  reconnectCamera: (id: string) => req<CameraStatus>(`/api/cameras/${id}/reconnect`, { method: "POST" }),
   status: () => req<Status>("/api/status"),
   plan: () => req<PlanItem[]>("/api/plan"),
   incidents: () => req<Incident[]>("/api/incidents"),

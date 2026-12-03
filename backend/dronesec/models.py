@@ -11,6 +11,13 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class SavedCamera(BaseModel):
+    id: str
+    name: str
+    ip: str
+    username: str
+
+
 class AgentState(str, Enum):
     IDLE = "IDLE"
     PRE_FLIGHT_CHECK = "PRE_FLIGHT_CHECK"
