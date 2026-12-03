@@ -31,7 +31,9 @@ Added an operator-triggered propeller-free KY UFO motor check and verified the G
 
 After the operator observed no motor movement, updated the GL 101 bench check to pause the camera client and use the upstream control cadence. Verified that the running viewer pauses and resumes. The operator observed no shaft movement on this second one-key check either.
 
-Compared the failed laptop check with the working iPhone gesture and added a propeller-free, press-and-hold Up-arrow throttle check. The operator reported that switching on the handheld radio prevented phone control. Physical motor response to the laptop throttle input is pending.
+Compared the failed laptop check with the working iPhone gesture and added a propeller-free, press-and-hold Up-arrow throttle check. The operator reported that switching on the handheld radio prevented phone control and that the half-second laptop test produced no movement.
+
+Added continuous manual stick input to the KY UFO localhost viewer. Verified sustained holds, combined axes, release, and connection loss with a simulated drone link. The viewer retains the sender’s frame count and last movement keys so the next physical test can be diagnosed.
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

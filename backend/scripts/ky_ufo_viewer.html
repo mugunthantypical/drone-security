@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KY UFO camera</title>
+<title>KY UFO camera &amp; controls</title>
 <style>
   :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; background: #0d1418; color: #edf4f3; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
@@ -22,6 +22,14 @@
   .axis output { display: block; font-size: .93rem; font-weight: 600; }
   .axis button { padding: .65rem .15rem; border: 1px solid #405153; border-radius: 5px; background: #182428; color: inherit; cursor: pointer; touch-action: none; user-select: none; }
   .axis button[aria-pressed="true"] { background: #9be6d2; color: #102b23; }
+  .setup { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; padding: 0 1rem 1rem; font-size: .92rem; }
+  .setup button, .setup select { font: inherit; border-radius: .35rem; padding: .4rem .6rem; }
+  #start { background: #9be6d2; color: #102b23; border: 1px solid #9be6d2; }
+  #start:disabled { opacity: .45; }
+  #stop { background: #502a26; color: #ffdfd9; border: 1px solid #a6635a; }
+  #manual-screen { text-align: center; }
+  #manual-screen strong { font-size: clamp(1.2rem, 3vw, 2rem); }
+  #manual-screen p { font-variant-numeric: tabular-nums; }
   [hidden] { display: none; }
 </style>
 <main>
@@ -29,11 +37,18 @@
   <div class="screen">
     <img id="camera" alt="Live drone camera" hidden>
     <p id="message" role="status">Checking camera connection…</p>
+    <div id="manual-screen" hidden><strong id="manual-title">Connecting controls…</strong><p id="metrics"></p></div>
   </div>
   <details id="controls">
-    <summary>Flight controls · input test</summary>
-    <div id="input-pad" tabindex="0" role="group" aria-label="Flight control input test" aria-describedby="control-help">
-      <p id="control-help">Aircraft motors disconnected. Hold WASD or the arrow keys, or hold the on-screen buttons. Release to center.</p>
+    <summary>Keyboard controls</summary>
+    <div class="setup">
+      <label><input type="checkbox" id="prepared"> All propellers removed · handheld radio off</label>
+      <label>Stick travel <select id="travel"><option value="25">25%</option><option value="50">50%</option><option value="100">100%</option></select></label>
+      <button id="start" type="button" disabled>Enable manual controls</button>
+      <button id="stop" type="button" hidden>Stop · Esc</button>
+    </div>
+    <div id="input-pad" tabindex="0" role="group" aria-label="Manual control pad" aria-describedby="control-help">
+      <p id="control-help" role="status">Input preview. Connect Windows to the drone Wi-Fi and close KY UFO on the phone to enable manual controls.</p>
       <div id="axes"></div>
     </div>
   </details>
@@ -43,6 +58,7 @@
   const camera = document.querySelector('#camera');
   const message = document.querySelector('#message');
   let session;
+  let manual = null;
 
   function waiting(text) {
     camera.hidden = true;
@@ -52,7 +68,7 @@
     message.textContent = text;
   }
 
-  camera.onerror = () => waiting('Reconnecting to the camera…');
+  camera.onerror = () => { if (!manual) waiting('Reconnecting to the camera…'); };
   async function refresh() {
     try {
       const response = await fetch('/status', {cache: 'no-store'});
@@ -71,6 +87,7 @@
       } else {
         label.textContent = 'Controller ID: waiting for a reply from the drone.';
       }
+      if (manual) return;
       if (!status.live) {
         waiting(status.message || 'Waiting for the camera…');
       } else if (session !== status.session) {
@@ -81,7 +98,7 @@
       }
     } catch {
       document.querySelector('#controller').textContent = 'Controller identification offline.';
-      waiting('The local viewer is offline.');
+      if (!manual) waiting('The local viewer is offline.');
     } finally {
       setTimeout(refresh, 1000);
     }
@@ -91,6 +108,16 @@
 <script>
   const controls = document.querySelector('#controls');
   const pad = document.querySelector('#input-pad');
+  const prepared = document.querySelector('#prepared');
+  const travel = document.querySelector('#travel');
+  const start = document.querySelector('#start');
+  const stop = document.querySelector('#stop');
+  const help = document.querySelector('#control-help');
+  const stage = document.querySelector('#manual-screen');
+  const title = document.querySelector('#manual-title');
+  const metrics = document.querySelector('#metrics');
+  let ready = false;
+  let lastFrames = 0;
   const buttons = new Map();
   const heldKeys = new Map();
   const pointers = new Map();
@@ -116,8 +143,9 @@
     document.querySelector('#axes').append(row);
   }
 
+  function heldCodes() { return new Set([...heldKeys.values(), ...pointers.values()]); }
   function updateAxes() {
-    const held = new Set([...heldKeys.values(), ...pointers.values()]);
+    const held = heldCodes();
     for (const [code, button] of buttons) {
       button.setAttribute('aria-pressed', String(held.has(code)));
     }
@@ -133,8 +161,86 @@
     updateAxes();
   }
 
+  function endManual(reason) {
+    const socket = manual;
+    const showCount = ready;
+    manual = null;
+    ready = false;
+    resetInputs();
+    if (!socket) return;
+    socket.close();
+    prepared.checked = false;
+    prepared.disabled = travel.disabled = false;
+    start.hidden = false;
+    start.disabled = true;
+    stop.hidden = true;
+    stage.hidden = true;
+    waiting('Reconnecting to the camera…');
+    help.textContent = showCount ? reason + ' Stick frames sent ' + lastFrames + '.' : reason;
+  }
+
+  prepared.addEventListener('change', () => { start.disabled = !prepared.checked; });
+  start.addEventListener('click', () => {
+    if (manual || !prepared.checked || !controls.open || !document.hasFocus()) return;
+    resetInputs();
+    const url = new URL('/manual', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(url);
+    manual = socket;
+    prepared.disabled = travel.disabled = true;
+    start.hidden = true;
+    stop.hidden = false;
+    waiting('');
+    message.hidden = true;
+    stage.hidden = false;
+    metrics.textContent = '';
+    lastFrames = 0;
+    title.textContent = 'Connecting controls…';
+    help.textContent = 'Checking the drone connection. Keep this window focused.';
+    pad.focus({preventScroll: true});
+    let lastSequence;
+
+    socket.onmessage = event => {
+      if (manual !== socket) return;
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'error') return endManual(data.message || 'Drone connection failed.');
+        if (data.type !== 'tick' || !Number.isSafeInteger(data.seq) ||
+            (lastSequence !== undefined && data.seq <= lastSequence)) {
+          return endManual('Unexpected control response. Session ended.');
+        }
+        if (document.hidden || !document.hasFocus() || !controls.open || !pad.contains(document.activeElement)) {
+          return endManual('Controls stopped when the pad lost focus.');
+        }
+        if (!ready) {
+          resetInputs();
+          ready = true;
+          title.textContent = 'Manual controls active';
+          help.textContent = 'Hold keys or buttons to send stick input. Release all to send cutoff. Esc ends the session.';
+        }
+        lastSequence = data.seq;
+        lastFrames = data.frames;
+        metrics.textContent = 'Stick frames sent ' + data.frames + ' · Throttle ' + data.axes.throttle;
+        socket.send(JSON.stringify({seq: data.seq, keys: [...heldCodes()], travel: Number(travel.value)}));
+      } catch {
+        endManual('Could not read the control response. Session ended.');
+      }
+    };
+    socket.onerror = () => { if (manual === socket) endManual('Could not connect to the local manual controller.'); };
+    socket.onclose = event => {
+      if (manual === socket) endManual(event.reason || 'Manual connection closed. Check the drone Wi-Fi.');
+    };
+  });
+  stop.addEventListener('click', () => endManual('Manual controls stopped.'));
+  window.addEventListener('keydown', event => {
+    if (manual && event.key === 'Escape') {
+      event.preventDefault();
+      endManual('Manual controls stopped.');
+    }
+  }, true);
+
   pad.addEventListener('keydown', event => {
-    if (!controls.open || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!controls.open || (manual && !ready) || event.ctrlKey || event.altKey || event.metaKey) return;
     let code = event.code;
     if (code === 'Space' || code === 'Enter') code = event.target.dataset.code;
     if (!buttons.has(code)) return;
@@ -151,7 +257,7 @@
   });
   pad.addEventListener('pointerdown', event => {
     const button = event.target.closest('button[data-code]');
-    if (!controls.open || !button || event.button !== 0) return;
+    if (!controls.open || (manual && !ready) || !button || event.button !== 0) return;
     event.preventDefault();
     pad.focus({preventScroll: true});
     button.setPointerCapture(event.pointerId);
@@ -165,15 +271,16 @@
     pad.addEventListener(type, releasePointer);
   }
   pad.addEventListener('focusout', event => {
-    if (!pad.contains(event.relatedTarget)) resetInputs();
+    if (!pad.contains(event.relatedTarget)) endManual('Controls stopped when the pad lost focus.');
   });
   controls.addEventListener('toggle', () => {
-    resetInputs();
-    if (controls.open) pad.focus({preventScroll: true});
+    if (!controls.open) endManual('Manual controls closed.');
+    else pad.focus({preventScroll: true});
   });
-  window.addEventListener('blur', resetInputs);
+  window.addEventListener('blur', () => endManual('Controls stopped when the window lost focus.'));
+  window.addEventListener('pagehide', () => endManual('Manual controls closed.'));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) resetInputs();
+    if (document.hidden) endManual('Controls stopped when the tab was hidden.');
   });
 </script>
 </html>

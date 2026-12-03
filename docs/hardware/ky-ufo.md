@@ -13,11 +13,24 @@ The phone app showed video while connected to `FLOW-UFO-303570`. The iPhone repo
 3. Keep the powered drone on a stable surface and join `FLOW-UFO-303570` from Windows. With a single Wi-Fi adapter, internet access through the home Wi-Fi pauses. The viewer runs locally. An active Ethernet internet connection lets the laptop stay online during the test.
 4. The page updates automatically. If it displays a picture, move an object in front of the camera to verify live video. If it reports a stream error, note the message. Reconnect Windows to the original Wi-Fi when finished. Ctrl+C in the viewer terminal stops the server.
 
-The viewer reads camera video and sends the camera keepalive. Flight controls remain in the vendor app or physical controller. The Tello and Tapo use separate connections.
+The viewer reads camera video and sends the camera keepalive. During a manual bench session it pauses video and uses the same Wi-Fi adapter for stick input.
 
 ### Laptop controller
 
-Open **Flight controls** below the video to check keyboard or on-screen inputs. WASD controls forward, back and sideways input. The up and down arrows control throttle, and the left and right arrows control yaw. Release the controls to return them to neutral. This input test works offline with the aircraft powered off.
+Open **Keyboard controls** below the video. The default preview lets you try the key mappings with the aircraft powered off.
+
+For a physical motor check, use the pinned TurboDrone checkout linked below in a sibling directory named `turbodrone`. With power off, remove all four propellers. Place the drone on a table, leave the handheld radio off, close KY UFO on the phone, then power the drone on and connect Windows to `FLOW-UFO-303570`. Tick **Propellers removed · handheld radio off** and click **Enable manual controls**. Wait for **Manual controls active**.
+
+| Hold these keys | Stick input |
+|---|---|
+| ↑ / ↓ | Throttle up / down |
+| W / S | Pitch forward / back |
+| A / D | Roll left / right |
+| ← / → | Yaw left / right |
+
+Keys and on-screen buttons work individually or together. Each fresh sample is sent at up to 20 Hz while the key is held. Stick travel starts at 25% of the library’s center-to-edge range and can be selected before enabling controls. Releasing all keys sends the bench motor cutoff. Esc, a focus change, or a lost input or drone connection ends the session. Switch off the aircraft if a shaft keeps spinning. This cutoff behavior is for tests with the propellers removed.
+
+**Stick frames sent** counts movement packets sent by Windows. It does not confirm motor execution. After reconnecting to the usual Wi-Fi, `/status` retains the last session’s count, highest throttle value, last movement keys and exit reason until the viewer restarts.
 
 Laptop video has been verified on this aircraft. The viewer listens for controller status replies on its existing camera keepalive socket. With the aircraft on the ground, connect Windows to the drone Wi-Fi and leave it there for 20 seconds. The controller result appears below the controls and remains available at `/status` after returning to the usual Wi-Fi, until the viewer process restarts. A reported family narrows the choice of protocol. Actual landing and link-loss behavior still require separate verification. [TurboDrone variant identification](https://github.com/marshallrichards/turbodrone/blob/master/docs/research/cooingdv.md#variant-detection)
 
@@ -25,11 +38,11 @@ On December 4, this aircraft repeatedly reported **GL, ID 101** during video. Th
 
 The second laptop check paused the viewer, received fresh GL 101 replies and sent the one-key command at the normal control cadence. The operator again observed no motor movement. On the iPhone, the working sequence was **Start → Flight mode → move the stick up**. The operator also reported that phone control stopped working when the handheld radio was switched on. The two laptop checks kept throttle centered. The effect of the handheld radio on the laptop has yet to be verified.
 
-### Propeller-free Up-arrow check
+### Earlier half-second terminal check
 
 1. With the drone powered off, remove all four propellers. Leave the handheld radio off, close KY UFO on the phone, set the drone on a table and power it on.
 2. Join `FLOW-UFO-303570` from Windows. Use the pinned TurboDrone checkout above in a sibling directory named `turbodrone`. From the `backend` directory run `.\.venv\Scripts\python.exe -m scripts.ky_ufo_bench`.
 3. Type `READY` in the terminal. When it reports **GL 101 replied**, briefly hold **↑** in that window and release. The script requests one quarter of the library’s above-center throttle range while the key is held, for at most half a second. The other three axes stay centered. Release, focus loss, or timeout during throttle ends the upward input and triggers cutoff.
 4. Watch the shafts and note the terminal's upward-stick frame count. A positive count records what Windows sent. Only visible shaft movement verifies a physical response. If any shaft keeps spinning, switch the drone off. Power off before refitting propellers.
 
-The viewer releases the camera connection during the check and resumes afterward. Browser keyboard controls still preview input locally.
+The operator observed no movement during the half-second terminal test. The browser’s manual mode allows a continuous hold and reports the actual outgoing stick frames. Physical response to that mode still needs verification.

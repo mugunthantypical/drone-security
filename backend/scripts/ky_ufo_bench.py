@@ -13,7 +13,7 @@ from scripts.ky_ufo_keys import ConsoleUpKey
 from scripts.ky_ufo_source import HEARTBEAT, VIDEO_PEER, camera_local_address
 
 
-def bench_packets():
+def gl_encoder_model():
     # The upstream adapter constructor starts networking. Use its encoder alone
     # so only the socket bound to the verified Wi-Fi interface can transmit.
     upstream = Path(__file__).resolve().parents[3] / "turbodrone" / "backend"
@@ -27,8 +27,11 @@ def bench_packets():
         def __init__(self):
             self._variant_override = self.DEVICE_GL
 
-    encoder = Encoder()
-    model = CooingdvRcModel()
+    return Encoder(), CooingdvRcModel()
+
+
+def bench_packets():
+    encoder, model = gl_encoder_model()
     neutral = encoder.build_control_packet(model)
     # A quarter of this model's above-center stick travel. Motor power and the
     # physical start threshold cannot be inferred from a stick value.
@@ -130,6 +133,8 @@ def main():
     if not sys.stdin.isatty():
         raise RuntimeError("Open the bench check in an interactive terminal.")
     print("KY UFO | Up-arrow bench check")
+    print("For continuous keyboard control, open http://127.0.0.1:5174/ and expand Keyboard controls.")
+    print("This terminal runs the short half-second check.")
     print("With power off, remove all four propellers. Set the drone on the table and power it on.")
     print("Keep the handheld radio controller off. Close KY UFO on the phone and connect Windows to FLOW-UFO-303570.")
     print("If a shaft keeps spinning after release, switch the drone off.")
