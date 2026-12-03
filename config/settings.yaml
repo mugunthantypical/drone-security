@@ -96,3 +96,8 @@ camera:
   retry_s: 3
   max_retry_s: 30
   discovery_s: 2
+
+camera_detection:
+  image_size: 416
+  confidence: 0.45
+  device: cpu

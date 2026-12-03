@@ -1,13 +1,19 @@
 """Loopback API for configuring and viewing a Tapo camera."""
 import asyncio
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from ..storage.camera_secrets import CameraSecretsUnavailable
+from ..models import CameraDetections
+from ..vision.camera_detection import CameraDetector
 from ..vision.camera_discovery import discover_cameras
 from ..vision.cameras import CameraManager, CameraSettings
+
+
+log = logging.getLogger(__name__)
 
 
 def require_local_dashboard(request: Request) -> None:
@@ -21,7 +27,7 @@ def require_local_dashboard(request: Request) -> None:
         raise HTTPException(403, "Open the dashboard on localhost to access the camera.")
 
 
-def camera_router(manager: CameraManager) -> APIRouter:
+def camera_router(manager: CameraManager, detector: CameraDetector) -> APIRouter:
     router = APIRouter(prefix="/api/cameras", dependencies=[Depends(require_local_dashboard)])
 
     @router.get("")
@@ -82,5 +88,18 @@ def camera_router(manager: CameraManager) -> APIRouter:
             raise HTTPException(503, "Camera is offline.")
         return StreamingResponse(feed.mjpeg(), media_type="multipart/x-mixed-replace; boundary=frame",
                                  headers={"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin"})
+
+    @router.get("/{camera_id}/detections")
+    async def detections(camera_id: str) -> CameraDetections | None:
+        feed = manager.feeds.get(camera_id)
+        if feed is None:
+            raise HTTPException(404, "Unknown camera.")
+        try:
+            return await detector.detect(feed)
+        except ImportError:
+            raise HTTPException(503, "Install the backend dependencies in requirements-detection.txt.") from None
+        except Exception:
+            log.exception("Camera YOLO inference failed")
+            raise HTTPException(503, "Could not run YOLO. Check the backend log and model weights.") from None
 
     return router

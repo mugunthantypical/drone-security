@@ -1,0 +1,1 @@
+ultralytics>=8.3  # YOLO person detection and ByteTrack for patrol vision

@@ -8,8 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dronesec.api.app import create_app
+from dronesec.models import CameraDetections, PersonDetection
 from dronesec.storage import camera_secrets
 from dronesec.vision import camera, cameras
+from dronesec.vision.camera_detection import CameraDetector
 
 
 @pytest.fixture
@@ -74,8 +76,14 @@ def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
         finally:
             await frames.aclose()
 
+    def predict(_detector, stream_id, jpeg):
+        assert jpeg.startswith(b"test-jpeg-")
+        return CameraDetections(stream_id=stream_id, width=640, height=360,
+                                people=[PersonDetection(box=(25, 45, 90, 180), confidence=0.92)])
+
     monkeypatch.setitem(sys.modules, "cv2", cv2)
     monkeypatch.setattr(camera.CameraFeed, "mjpeg", two_frames)
+    monkeypatch.setattr(CameraDetector, "_predict", predict)
     with TestClient(create_app(make_rt()), base_url="http://localhost:5173", client=("127.0.0.1", 50000)) as client:
         assert client.get("/api/cameras/missing/video.mjpg").status_code == 404
         config = {"name": "Entrance", "ip": "192.168.1.50", "username": "Camera", "password": "example@password"}
@@ -84,7 +92,11 @@ def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
         camera_id = response.json()["id"]
         assert config["password"] not in response.text
         assert password_vault[camera_id] == config["password"]
-        wait_for_camera(client, camera_id, "live")
+        live = wait_for_camera(client, camera_id, "live")
+        assert client.get(f"/api/cameras/{camera_id}/detections").json() == {
+            "stream_id": live["stream_id"], "width": 640, "height": 360,
+            "people": [{"box": [25, 45, 90, 180], "confidence": 0.92}],
+        }
         frame = client.get(f"/api/cameras/{camera_id}/video.mjpg")
         assert frame.headers["content-type"].startswith("multipart/x-mixed-replace")
         assert b"test-jpeg" in frame.content

@@ -18,6 +18,18 @@ class SavedCamera(BaseModel):
     username: str
 
 
+class PersonDetection(BaseModel):
+    box: tuple[float, float, float, float]
+    confidence: float
+
+
+class CameraDetections(BaseModel):
+    stream_id: str
+    width: int
+    height: int
+    people: list[PersonDetection]
+
+
 class AgentState(str, Enum):
     IDLE = "IDLE"
     PRE_FLIGHT_CHECK = "PRE_FLIGHT_CHECK"

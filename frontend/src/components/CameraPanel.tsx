@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../lib/api";
 import type { CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
+import { CameraPreview } from "./CameraPreview";
 
 const inputStyle = "w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100";
 const buttonStyle = "rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50";
@@ -101,6 +102,7 @@ export function CameraPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reachable, setReachable] = useState(true);
+  const [detectPeople, setDetectPeople] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -168,8 +170,7 @@ export function CameraPanel() {
       {selected && (
         <>
           {reachable && selected.state === "live" ? (
-            <img className="aspect-video w-full bg-black object-contain"
-                 src={`/api/cameras/${selected.id}/video.mjpg?v=${selected.stream_id}`} alt={`Live view from ${selected.name}`} />
+            <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} />
           ) : (
             <div className="grid aspect-video place-content-center gap-2 bg-slate-950 px-4 text-center text-sm text-slate-300">
               <div className="mx-auto text-slate-500"><CameraIcon /></div>
@@ -178,6 +179,12 @@ export function CameraPanel() {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+            {reachable && selected.state === "live" && (
+              <button className={`${buttonStyle} ${detectPeople ? "bg-emerald-950 text-emerald-300" : "bg-slate-800"}`}
+                      aria-pressed={detectPeople} onClick={() => setDetectPeople((value) => !value)}>
+                YOLO {detectPeople ? "on" : "off"}
+              </button>
+            )}
             <button className={`${buttonStyle} bg-slate-800`} disabled={busy || !reachable}
                     onClick={() => { setEditor(selected); setError(""); }}>Edit camera</button>
             {selected.state !== "live" && (

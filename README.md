@@ -50,6 +50,12 @@ Camera passwords are saved in Windows Credential Manager, macOS Keychain, or the
 
 [`TapoCameraSource`](backend/dronesec/vision/tapo.py) opens `/stream2` with a single FFmpeg decoder thread. It implements the [`CameraSource`](backend/dronesec/vision/camera.py) interface used by `CameraFeed`. Each camera has one capture shared by all dashboard viewers. The feed holds only the newest JPEG and wakes viewers as soon as it arrives. Camera and retry settings are in [`config/settings.yaml`](config/settings.yaml). See the [Tapo preview agent skill](.agents/skills/tapo-low-latency-preview/SKILL.md) for reuse, verification, and troubleshooting.
 
+### YOLO person labels
+
+Install `python -m pip install -r requirements-detection.txt` in the backend virtual environment. Open a live camera in the dashboard. **YOLO on** shows person boxes and confidence scores. Click it to pause labels while the video keeps playing. The first run downloads the `yolo11n.pt` weights. Run it once with internet before using the dashboard offline. [Ultralytics prediction guide](https://docs.ultralytics.com/modes/predict/)
+
+The preview samples the selected camera's latest frame locally. The MJPEG video and person labels update independently. The `camera_detection` settings control the model's input size, confidence threshold, and device. The boxes are for live viewing. The Tapo preview runs alongside the simulator.
+
 ### Taking the cameras out
 
 The laptop and cameras need to reach each other on a local network. They can use different Wi-Fi bands on the same LAN. A phone hotspot works if both the laptop and cameras join it and it allows devices to talk to each other. The TC41 needs 2.4 GHz. Switch the camera's network in the Tapo app if **Network Connection → Switch Wi-Fi** is available on its firmware. After moving, edit the saved IP if it changed. [Tapo Wi-Fi switching guide](https://tapo.com/en/faqs/how-to-switch-wi-fi-for-tapo-camera-in-the-tapo-app) · [TC41 specifications](https://static.tp-link.com/upload/product-overview/2024/202405/20240522/TC41%201.0_Datasheet.pdf#page=5)

@@ -80,3 +80,10 @@ export interface CameraStatus extends Omit<CameraSettings, "password"> {
   message: string;
   stream_id: string | null;
 }
+
+export interface CameraDetections {
+  stream_id: string;
+  width: number;
+  height: number;
+  people: { box: [number, number, number, number]; confidence: number }[];
+}
