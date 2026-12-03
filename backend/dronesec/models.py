@@ -19,6 +19,12 @@ class SavedCamera(BaseModel):
 
 
 CameraDirection = Literal["left", "right", "up", "down"]
+VoiceCue = Literal["entry", "bubble_gun"]
+
+
+class CameraVoiceStatus(BaseModel):
+    linked: bool
+    window_s: float
 
 
 class CameraMove(BaseModel):

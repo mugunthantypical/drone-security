@@ -5,6 +5,7 @@ it becomes a slide.
 
 | Date | Who | Task given to Codex | What it produced / fixed | Kept? |
 |---|---|---|---|---|
+| 2026-12-03 | Arvind | Test spoken entry and bubble-gun warnings | Two prerecorded OpenAI announcements, a one-shot local toy trigger, laptop playback and an authenticated TC41 speaker option | Yes |
 | 2026-12-03 | Arvind | View the Tapo TC41 on localhost | Local RTSP-to-MJPEG preview and Camera Account setup in the dashboard | Yes |
 | 2026-12-03 | Arvind | Reduce preview latency | Single-threaded TC41 decoding and immediate delivery of fresh frames | Yes |
 | 2026-12-03 | Arvind | Reuse the fast preview across Tapo cameras | Camera source interface, Tapo RTSP adapter, README setup, and agent skill | Yes |

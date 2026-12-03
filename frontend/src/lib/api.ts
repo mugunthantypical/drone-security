@@ -1,4 +1,4 @@
-import type { Adaptation, BusEvent, CameraAppearance, CameraDetections, CameraDirection, CameraPosition, CameraSceneReview, CameraSettings, CameraStatus, Incident, NearbyCamera, PlanItem, Status } from "./types";
+import type { Adaptation, BusEvent, CameraAppearance, CameraDetections, CameraDirection, CameraPosition, CameraSceneReview, CameraSettings, CameraStatus, CameraVoiceStatus, Incident, NearbyCamera, PlanItem, Status, VoiceCue } from "./types";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
@@ -29,6 +29,14 @@ export const api = {
     req<CameraPosition>(`/api/cameras/${id}/pan-tilt`, { cache: "no-store", signal }),
   moveCamera: (id: string, direction: CameraDirection) =>
     req<CameraPosition>(`/api/cameras/${id}/pan-tilt`, { method: "POST", body: JSON.stringify({ direction }) }),
+  cameraSpeaker: (id: string, signal: AbortSignal) =>
+    req<CameraVoiceStatus>(`/api/cameras/${id}/speaker`, { cache: "no-store", signal }),
+  linkSpeaker: (id: string, password: string) =>
+    req<void>(`/api/cameras/${id}/speaker/link`, { method: "POST", body: JSON.stringify({ password }) }),
+  playVoice: (id: string, cue: VoiceCue, session: string, signal: AbortSignal) =>
+    req<void>(`/api/cameras/${id}/speaker/play/${cue}?session=${session}`, { method: "POST", signal }),
+  stopVoice: (id: string, session: string) =>
+    req<void>(`/api/cameras/${id}/speaker/stop?session=${session}`, { method: "POST" }),
   saveSceneReviewKey: (apiKey: string) =>
     req<void>("/api/cameras/scene-review/key", { method: "POST", body: JSON.stringify({ api_key: apiKey }) }),
   nearbyCameras: () => req<NearbyCamera[]>("/api/cameras/nearby"),

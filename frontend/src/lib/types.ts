@@ -95,6 +95,11 @@ export interface CameraDetections {
 }
 
 export type CameraDirection = "left" | "right" | "up" | "down";
+export type VoiceCue = "entry" | "bubble_gun";
+export interface CameraVoiceStatus {
+  linked: boolean;
+  window_s: number;
+}
 export interface CameraPosition {
   pan: number;
   tilt: number;

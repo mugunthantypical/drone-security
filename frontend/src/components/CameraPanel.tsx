@@ -5,6 +5,7 @@ import type { CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
 import { CameraPreview } from "./CameraPreview";
 import { ReviewStrip, useCameraReview } from "./CameraReview";
 import { CameraSwitch } from "./CameraSwitch";
+import { CameraVoice } from "./CameraVoice";
 
 const inputStyle = "w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100";
 const buttonStyle = "rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50";
@@ -264,6 +265,8 @@ export function CameraPanel() {
                     }}>Remove</button>
             </div>
             {reachable && selected.state === "live" && cloudReview && <ReviewStrip {...review}/>}
+            {reachable && <CameraVoice key={selected.id + (selected.stream_id ?? "offline")} id={selected.id}
+                                      stream={selected.state === "live" ? selected.stream_id : null}/>}
           </details>
         </>
       )}

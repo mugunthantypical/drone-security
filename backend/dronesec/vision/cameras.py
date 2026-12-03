@@ -8,6 +8,7 @@ from uuid import uuid4
 from pydantic import Field, SecretStr, StringConstraints
 
 from ..models import SavedCamera
+from ..notify.camera_voice import CameraSpeaker
 from ..storage import camera_secrets
 from ..storage.db import Store
 from .camera import CameraFeed
@@ -23,7 +24,8 @@ class CameraSettings(TapoCameraLogin):
 class CameraManager:
     def __init__(self, store: Store, timeout_s: float = 5, decoder_threads: int = 1,
                  retry_s: float = 3, max_retry_s: float = 30, discovery_s: float = 2,
-                 pan_tilt: dict | None = None) -> None:
+                 pan_tilt: dict | None = None, voice_window_s: float = 60,
+                 speaker_timeout_s: float = 20) -> None:
         self.store = store
         self.discovery_s = discovery_s
         self._source_options = {"timeout_s": timeout_s, "decoder_threads": decoder_threads}
@@ -31,6 +33,9 @@ class CameraManager:
         self._saved: dict[str, SavedCamera] = {}
         self.feeds: dict[str, CameraFeed] = {}
         self.controls: dict[str, TapoPanTilt] = {}
+        self.speakers: dict[str, CameraSpeaker] = {}
+        self.voice_window_s = voice_window_s
+        self.speaker_timeout_s = speaker_timeout_s
         self._ptz_options = pan_tilt or {}
         self._lock = asyncio.Lock()
 
@@ -40,6 +45,7 @@ class CameraManager:
             await self._start_feed(camera)
 
     async def close(self) -> None:
+        await asyncio.gather(*(speaker.close() for speaker in self.speakers.values()))
         await asyncio.gather(*(feed.disconnect() for feed in self.feeds.values()))
 
     def list(self) -> list[dict]:
@@ -76,14 +82,25 @@ class CameraManager:
     async def remove(self, camera_id: str) -> None:
         async with self._lock:
             camera = self._saved[camera_id]
-            self.store.remove_camera(camera_id)
+            speaker = self.speakers[camera_id]
+            await speaker.close()
             try:
-                await asyncio.to_thread(camera_secrets.remove_password, camera_id)
-            except camera_secrets.CameraSecretsUnavailable:
-                self.store.save_camera(camera)
+                speaker_password = await asyncio.to_thread(camera_secrets.get_password, speaker.vault_key)
+                self.store.remove_camera(camera_id)
+                try:
+                    if speaker_password:
+                        await asyncio.to_thread(camera_secrets.remove_password, speaker.vault_key)
+                    await asyncio.to_thread(camera_secrets.remove_password, camera_id)
+                except camera_secrets.CameraSecretsUnavailable:
+                    self.store.save_camera(camera)
+                    if speaker_password:
+                        await asyncio.to_thread(camera_secrets.set_password, speaker.vault_key, speaker_password)
+                    raise
+            except Exception:
+                self.speakers[camera_id] = self._new_speaker(camera)
                 raise
             await self.feeds[camera_id].disconnect()
-            del self._saved[camera_id], self.feeds[camera_id]
+            del self._saved[camera_id], self.feeds[camera_id], self.speakers[camera_id]
             self.controls.pop(camera_id, None)
 
     async def reconnect(self, camera_id: str) -> dict:
@@ -91,7 +108,16 @@ class CameraManager:
             await self._start_feed(self._saved[camera_id])
             return self.status(camera_id)
 
+    def _new_speaker(self, camera: SavedCamera) -> CameraSpeaker:
+        login = TapoCameraLogin(ip=camera.ip, username=camera.username)
+        return CameraSpeaker(camera.id, login, self.speaker_timeout_s)
+
     async def _start_feed(self, camera: SavedCamera, password: str | None = None) -> None:
+        old = self.speakers.get(camera.id)
+        if old is None or old.ip != camera.ip:
+            if old is not None:
+                await old.close()
+            self.speakers[camera.id] = self._new_speaker(camera)
         self.controls.pop(camera.id, None)
         feed = self.feeds.get(camera.id)
         if feed is None:

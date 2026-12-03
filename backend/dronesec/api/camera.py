@@ -5,10 +5,11 @@ import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from ..storage.camera_secrets import CameraSecretsUnavailable
-from ..models import CameraAppearance, CameraDetections, CameraMove, CameraPosition, CameraSceneReview
+from ..models import CameraAppearance, CameraDetections, CameraMove, CameraPosition, CameraSceneReview, CameraVoiceStatus, VoiceCue
+from ..notify.camera_voice import CLIP_DIR, SpeakerBusy, SpeakerUnavailable
 from ..vision.camera_appearance import CameraAppearanceCheck
 from ..vision.camera_detection import CameraDetector
 from ..vision.camera_drill import CameraDrill, MarkerRole
@@ -39,6 +40,54 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
     @router.get("")
     async def cameras():
         return manager.list()
+
+    @router.get("/voice/clips/{cue}", response_class=FileResponse)
+    async def voice_clip(cue: VoiceCue):
+        return FileResponse(CLIP_DIR / f"{cue}.mp3", media_type="audio/mpeg",
+                            headers={"Cross-Origin-Resource-Policy": "same-origin"})
+
+    def speaker(camera_id: str):
+        if camera_id not in manager.speakers:
+            raise HTTPException(404, "Unknown camera.")
+        return manager.speakers[camera_id]
+
+    @router.get("/{camera_id}/speaker")
+    async def voice_status(camera_id: str) -> CameraVoiceStatus:
+        try:
+            linked = await speaker(camera_id).linked()
+        except CameraSecretsUnavailable:
+            linked = False
+        return CameraVoiceStatus(linked=linked, window_s=manager.voice_window_s)
+
+    @router.post("/{camera_id}/speaker/link", status_code=204)
+    async def link_speaker(camera_id: str, request: Request):
+        device = speaker(camera_id)
+        try:
+            body = await request.json()
+            password = body.get("password") if isinstance(body, dict) else None
+            if not isinstance(password, str) or not 1 <= len(password) <= 256:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(422, "Enter your TP-Link ID password.") from None
+        try:
+            await device.link(password)
+        except SpeakerBusy as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (SpeakerUnavailable, CameraSecretsUnavailable) as exc:
+            raise HTTPException(503, str(exc)) from None
+
+    @router.post("/{camera_id}/speaker/play/{cue}", status_code=204)
+    async def play_announcement(camera_id: str, cue: VoiceCue, session: UUID):
+        try:
+            await speaker(camera_id).play(cue, session)
+        except SpeakerBusy as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (SpeakerUnavailable, CameraSecretsUnavailable) as exc:
+            raise HTTPException(503, str(exc)) from None
+
+    @router.post("/{camera_id}/speaker/stop", status_code=204)
+    async def stop_announcement(camera_id: str, session: UUID):
+        await speaker(camera_id).stop(session)
 
     @router.get("/nearby")
     async def nearby():

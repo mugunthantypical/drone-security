@@ -56,6 +56,14 @@ Camera passwords are saved in Windows Credential Manager, macOS Keychain, or the
 
 The four **Pan / tilt** arrows move a compatible camera one step. A local agent can use the same `move_camera_view` operation. Get the saved camera ID from `GET /api/cameras`, read its normalized position with `GET /api/cameras/{id}/pan-tilt`, and send a direction with `POST /api/cameras/{id}/pan-tilt` and JSON such as `{"direction":"left"}`. Supported directions are `left`, `right`, `up` and `down`. The response is the accepted destination. Read the position again after the camera settles to verify movement. The TC41 uses its saved Camera Account and local ONVIF port 2020. [Tapo ONVIF setup](https://www.tp-link.com/us/support/faq/2680/)
 
+### Camera voice test
+
+Open **Camera settings → Voice test**, choose **Laptop speaker** or **Camera speaker**, and select **Start voice test**. The entry warning plays immediately. Show the blue bubble gun within 60 seconds for one spoken exercise response. A match during the entry line is remembered. **Play bubble-gun line** previews the second line directly. **Stop test** ends the session. If the camera is offline, **Play entry line** and **Play bubble-gun line** are available on the laptop. The two bundled OpenAI-generated recordings play locally. Replaying them costs zero tokens.
+
+For the TC41 speaker, install `python -m pip install -r requirements-speaker.txt` in the backend environment. Choose **Camera speaker**, enter the TP-Link ID password used to sign into the Tapo app, and select **Connect speaker**. The backend verifies the talk channel over the LAN and saves the password in the laptop’s OS credential manager. The camera’s RTSP Camera Account continues to handle video. If the device declines the talk channel, check third-party compatibility in the Tapo app and close any active Talk session. [PyTapo speaker playback](https://github.com/JurajNyiri/pytapo#two-way-audio-and-native-webrtc)
+
+The second recording opens with “This is a drill.” Both outputs play recordings only. Emergency services receive no notification.
+
 ### Local person detection
 
 Install `python -m pip install -r requirements-detection.txt` in the backend virtual environment. Open a live camera in the dashboard. Enable **Development overlay** to inspect person detections. **Room access** can read badges while the overlay is off. The first run downloads the `yolo11n.pt` weights. Run it once with internet before using the dashboard offline. [Ultralytics prediction guide](https://docs.ultralytics.com/modes/predict/)

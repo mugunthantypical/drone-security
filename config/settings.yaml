@@ -96,6 +96,8 @@ camera:
   retry_s: 3
   max_retry_s: 30
   discovery_s: 2
+  voice_window_s: 60   # time to show the known bubble gun during an operator-started voice test
+  speaker_timeout_s: 25
   pan_tilt:
     pan_step: 0.04             # increments in the ONVIF normalized position range [-1, 1]
     tilt_step: 0.10
