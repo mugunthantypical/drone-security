@@ -1,0 +1,16 @@
+# KY UFO camera on Windows
+
+The phone app showed video while connected to `FLOW-UFO-303570`. The iPhone reported its address as `192.168.1.100` and the drone gateway as `192.168.1.1`. On December 4, the Windows viewer decoded video from this aircraft at `rtsp://192.168.1.1:7070/webcam`. Returning to the home network put the viewer back into its waiting state. [OpenIPC camera compatibility notes](https://github.com/OpenIPC/decoder/blob/v2/docs/toys.md#ky-ufo-rtsp-toys)
+
+1. While online, start the viewer from the repository root in PowerShell. It uses the project backend environment with the camera dependencies installed.
+
+   ```powershell
+   cd backend
+   .\.venv\Scripts\python.exe -m scripts.ky_ufo_viewer
+   ```
+
+2. Open [the laptop camera viewer](http://127.0.0.1:5174). Close KY UFO on the phone and disconnect the phone from the drone so it releases the stream.
+3. Keep the powered drone on a stable surface and join `FLOW-UFO-303570` from Windows. With a single Wi-Fi adapter, internet access through the home Wi-Fi pauses. The viewer runs locally. An active Ethernet internet connection lets the laptop stay online during the test.
+4. The page updates automatically. If it displays a picture, move an object in front of the camera to verify live video. If it reports a stream error, note the message. Reconnect Windows to the original Wi-Fi when finished. Ctrl+C in the viewer terminal stops the server.
+
+The viewer reads camera video and sends the camera keepalive. Flight controls remain in the vendor app or physical controller. The Tello and Tapo use separate connections.

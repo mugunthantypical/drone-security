@@ -21,6 +21,8 @@ it becomes a slide.
 
 Recorded the December 4 Tello hardware results and the outstanding router-mode check in [the setup log](hardware/tello.md#results-log).
 
+Added a [Windows camera viewer for the KY UFO mini drone](hardware/ky-ufo.md). The laptop decoded a frame during a physical connection test and returned to its waiting state when Windows rejoined the home Wi-Fi.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

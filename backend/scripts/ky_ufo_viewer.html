@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KY UFO camera</title>
+<style>
+  :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; background: #0d1418; color: #edf4f3; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+  main { width: min(92vw, 960px); }
+  h1 { font-size: clamp(1.4rem, 4vw, 2rem); font-weight: 600; margin: 0 0 1rem; }
+  .screen { background: #080d10; border: 1px solid #344447; border-radius: 10px; aspect-ratio: 16/9; display: grid; place-items: center; overflow: hidden; }
+  img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  p { color: #b1c6c7; padding: 1rem; text-align: center; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1>KY UFO camera</h1>
+  <div class="screen">
+    <img id="camera" alt="Live drone camera" hidden>
+    <p id="message" role="status">Checking camera connection…</p>
+  </div>
+</main>
+<script>
+  const camera = document.querySelector('#camera');
+  const message = document.querySelector('#message');
+  let session;
+
+  function waiting(text) {
+    camera.hidden = true;
+    camera.removeAttribute('src');
+    session = null;
+    message.hidden = false;
+    message.textContent = text;
+  }
+
+  camera.onerror = () => waiting('Reconnecting to the camera…');
+  async function refresh() {
+    try {
+      const response = await fetch('/status', {cache: 'no-store'});
+      if (!response.ok) throw Error();
+      const status = await response.json();
+      if (!status.live) {
+        waiting(status.message || 'Waiting for the camera…');
+      } else if (session !== status.session) {
+        session = status.session;
+        camera.src = '/video?session=' + encodeURIComponent(session);
+        camera.hidden = false;
+        message.hidden = true;
+      }
+    } catch {
+      waiting('The local viewer is offline.');
+    } finally {
+      setTimeout(refresh, 1000);
+    }
+  }
+  refresh();
+</script>
+</html>

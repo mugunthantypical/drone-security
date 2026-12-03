@@ -1,0 +1,117 @@
+import sys
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
+
+import pytest
+
+from scripts import ky_ufo_source as ky
+
+
+@pytest.fixture
+def camera_io(monkeypatch):
+    monkeypatch.setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "")
+    udp = MagicMock()
+    udp.__enter__.return_value = udp
+    socket_factory = Mock(return_value=udp)
+    monkeypatch.setattr(ky.socket, "socket", socket_factory)
+    monkeypatch.setattr(ky, "camera_local_address", lambda: "192.168.1.2")
+
+    cv2 = MagicMock()
+    cv2.error = RuntimeError
+    monkeypatch.setitem(sys.modules, "cv2", cv2)
+    return udp, socket_factory, cv2
+
+
+def test_actual_ssid_guard_checks_connected_network_before_any_socket(monkeypatch):
+    monkeypatch.setattr(ky, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(ky, "_windows_output", lambda *args: "    Name : Wi-Fi\n    SSID : pops\n")
+    socket_factory = Mock(side_effect=AssertionError("socket on the wrong network"))
+    monkeypatch.setattr(ky.socket, "socket", socket_factory)
+    with pytest.raises(ValueError, match=ky.SSID):
+        ky.camera_local_address()
+    socket_factory.assert_not_called()
+
+
+def test_overlapping_subnet_guard_rejects_route_through_other_adapter(monkeypatch):
+    monkeypatch.setattr(ky, "os", SimpleNamespace(name="nt"))
+    netsh = f"    Name : Wi-Fi 2\n    SSID : {ky.SSID}\n"
+    ipconfig = ("Wireless LAN adapter Wi-Fi 2:\n   IPv4 Address: 192.168.1.3\n"
+                "Ethernet adapter Ethernet:\n   IPv4 Address: 192.168.1.2\n")
+    monkeypatch.setattr(ky, "_windows_output", Mock(side_effect=[netsh, ipconfig]))
+    routing = MagicMock()
+    routing.__enter__.return_value = routing
+    routing.getsockname.return_value = ("192.168.1.2", 12345)
+    monkeypatch.setattr(ky.socket, "socket", Mock(return_value=routing))
+    with pytest.raises(ValueError, match="different adapter"):
+        ky.camera_local_address()
+    routing.sendto.assert_not_called()
+    routing.send.assert_not_called()
+
+
+def test_other_wifi_opens_neither_socket_nor_camera(monkeypatch, camera_io):
+    _, socket_factory, cv2 = camera_io
+    monkeypatch.setattr(ky, "camera_local_address", Mock(side_effect=ValueError("Connect to drone Wi-Fi")))
+    camera = ky.KyUfoCameraSource()
+    try:
+        assert not camera.open()
+        assert "Wi-Fi" in camera.message
+        socket_factory.assert_not_called()
+        cv2.VideoCapture.assert_not_called()
+    finally:
+        camera.close()
+
+
+def test_failed_video_open_releases_camera_and_stops_heartbeat(camera_io):
+    udp, _, cv2 = camera_io
+    capture = cv2.VideoCapture.return_value
+    capture.isOpened.return_value = False
+    camera = ky.KyUfoCameraSource()
+    try:
+        assert not camera.open()
+        capture.release.assert_called()
+        udp.close.assert_called_once()
+        assert udp.sendto.call_args_list
+        assert all(args == (b"\x01\x01", ("192.168.1.1", 7099))
+                   for args, _ in udp.sendto.call_args_list)
+    finally:
+        camera.close()
+
+
+def test_video_read_then_disconnect_does_not_reuse_last_frame(camera_io):
+    udp, _, cv2 = camera_io
+    capture = cv2.VideoCapture.return_value
+    capture.isOpened.return_value = True
+    capture.read.side_effect = [(True, object()), (False, None)]
+    encoded = b"jpeg from the latest camera frame"
+    cv2.imencode.return_value = True, memoryview(encoded)
+    camera = ky.KyUfoCameraSource()
+    try:
+        assert camera.open()
+        assert camera.read_jpeg() == encoded
+        assert camera.read_jpeg() is None
+        capture.release.assert_called_once()
+        udp.close.assert_called_once()
+        assert camera.read_jpeg() is None
+    finally:
+        camera.close()
+
+
+def test_camera_pixels_become_a_decodable_jpeg(request):
+    cv2 = pytest.importorskip("cv2")
+    numpy = pytest.importorskip("numpy")
+    _, _, camera_cv2 = request.getfixturevalue("camera_io")
+    capture = camera_cv2.VideoCapture.return_value
+    capture.isOpened.return_value = True
+    frame = numpy.full((8, 16, 3), 80, dtype=numpy.uint8)
+    capture.read.return_value = True, frame
+    camera_cv2.imencode.side_effect = cv2.imencode
+    camera = ky.KyUfoCameraSource()
+    try:
+        assert camera.open()
+        encoded = camera.read_jpeg()
+        assert isinstance(encoded, bytes)
+        decoded = cv2.imdecode(numpy.frombuffer(encoded, dtype=numpy.uint8), cv2.IMREAD_COLOR)
+        assert decoded.shape == frame.shape
+        assert decoded.mean() == pytest.approx(80, abs=1)
+    finally:
+        camera.close()
