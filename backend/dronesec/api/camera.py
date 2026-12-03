@@ -7,11 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 from ..storage.camera_secrets import CameraSecretsUnavailable
-from ..models import CameraDetections
+from ..models import CameraAppearance, CameraDetections, CameraSceneReview
+from ..vision.camera_appearance import CameraAppearanceCheck
 from ..vision.camera_detection import CameraDetector
 from ..vision.camera_drill import CameraDrill, MarkerRole
 from ..vision.camera_discovery import discover_cameras
 from ..vision.cameras import CameraManager, CameraSettings
+from ..vision.scene_review import SceneReviewer
 
 
 log = logging.getLogger(__name__)
@@ -28,7 +30,8 @@ def require_local_dashboard(request: Request) -> None:
         raise HTTPException(403, "Open the dashboard on localhost to access the camera.")
 
 
-def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill: CameraDrill | None) -> APIRouter:
+def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill: CameraDrill | None,
+                  appearance: CameraAppearanceCheck | None, scene_review: SceneReviewer | None) -> APIRouter:
     router = APIRouter(prefix="/api/cameras", dependencies=[Depends(require_local_dashboard)])
 
     @router.get("")
@@ -45,7 +48,7 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
     @router.get("/drill/markers/{role}.png", response_class=Response)
     async def drill_marker(role: MarkerRole):
         if camera_drill is None:
-            raise HTTPException(503, "Set camera_drill in settings.yaml to enable this drill.")
+            raise HTTPException(503, "Configure room access in settings.yaml.")
         try:
             png = await asyncio.to_thread(camera_drill.marker_png, role)
         except (ImportError, AttributeError):
@@ -106,7 +109,7 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
         if feed is None:
             raise HTTPException(404, "Unknown camera.")
         if drill and camera_drill is None:
-            raise HTTPException(503, "Set camera_drill in settings.yaml to enable this drill.")
+            raise HTTPException(503, "Configure room access in settings.yaml.")
         try:
             return await detector.detect(feed, drill=drill)
         except ImportError:
@@ -114,5 +117,50 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
         except Exception:
             log.exception("Camera YOLO inference failed")
             raise HTTPException(503, "Could not run YOLO. Check the backend log and model weights.") from None
+
+    @router.get("/{camera_id}/appearance")
+    async def check_appearance(camera_id: str, response: Response) -> CameraAppearance | None:
+        response.headers["Cache-Control"] = "no-store"
+        feed = manager.feeds.get(camera_id)
+        if feed is None:
+            raise HTTPException(404, "Unknown camera.")
+        if appearance is None:
+            raise HTTPException(503, "Enable camera_appearance in settings.yaml.")
+        try:
+            return await appearance.check(feed)
+        except FileNotFoundError:
+            raise HTTPException(503, "Install the local appearance model using the README setup command.") from None
+        except Exception:
+            log.exception("Local camera appearance check failed")
+            raise HTTPException(503, "Could not run the local appearance model.") from None
+
+    @router.post("/scene-review/key", status_code=204)
+    async def save_review_key(request: Request):
+        if scene_review is None:
+            raise HTTPException(503, "Enable scene_review in settings.yaml.")
+        try:
+            body = await request.json()
+            key = body.get("api_key") if isinstance(body, dict) else None
+            if not isinstance(key, str) or not 12 <= len(key.strip()) <= 512 or any(c.isspace() for c in key.strip()):
+                raise ValueError
+            await scene_review.set_key(key.strip())
+        except ValueError:
+            raise HTTPException(422, "Enter a valid OpenAI API key.") from None
+        except CameraSecretsUnavailable as exc:
+            raise HTTPException(503, str(exc)) from None
+
+    @router.post("/{camera_id}/scene-review")
+    async def check_scene(camera_id: str, response: Response, now: bool = False) -> CameraSceneReview | None:
+        response.headers["Cache-Control"] = "no-store"
+        feed = manager.feeds.get(camera_id)
+        if feed is None:
+            raise HTTPException(404, "Unknown camera.")
+        if scene_review is None:
+            raise HTTPException(503, "Enable scene_review in settings.yaml.")
+        try:
+            return await scene_review.poll(feed, check_now=now)
+        except Exception:
+            log.warning("Could not prepare the local scene review")
+            raise HTTPException(503, "Camera review is unavailable. Check the local camera and YOLO setup.") from None
 
     return router

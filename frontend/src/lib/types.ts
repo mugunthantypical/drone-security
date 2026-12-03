@@ -93,6 +93,23 @@ export interface CameraDetections {
   } | null;
 }
 
+export interface CameraAppearance {
+  stream_id: string;
+  possible_weapon: boolean;
+  bubble_gun?: boolean;
+}
+
+export type SceneLabel = "squid_game_mask" | "badge" | "toy_gun" | "bubble_gun" | "gun_shaped_object";
+
+export interface CameraSceneReview {
+  stream_id: string;
+  state: "watching" | "reviewing" | "reviewed" | "unavailable";
+  labels: SceneLabel[];
+  captured_at?: number | null;
+  detail?: string | null;
+  needs_key?: boolean;
+}
+
 export interface DrillBadge {
   person_index: number;
   status: "authorized" | "unverified" | "unregistered";

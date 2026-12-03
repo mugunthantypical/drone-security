@@ -11,6 +11,8 @@ it becomes a slide.
 | 2026-12-03 | Arvind | Set up and manage more Tapo cameras | Nearby discovery, camera status icons, saved credentials, reconnects, and portable Wi-Fi setup | Yes |
 | 2026-12-03 | Arvind | Label people in live Tapo video with YOLO | Local YOLO inference and confidence boxes alongside the low-latency camera preview | Yes |
 | 2026-12-03 | Arvind | Fix intermittent person labels and stage a restricted-room drill | Reproduced a missed close-up, tuned YOLO on both screenshots, and added same-frame badge checks and a tagged toy-prop cue to the fixed camera preview | Yes |
+| 2026-12-03 | Arvind | Recognize untagged objects in the Tapo view | Compared local appearance models on toy and household photos, added a local review cue and optional event-triggered OpenAI snapshot labels | Yes |
+| 2026-12-03 | Arvind | Recognize a particular bubble gun from different views | Matched four local reference photos, checked real OpenAI responses, and verified both recognition paths on the physical TC41 feed | Yes |
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

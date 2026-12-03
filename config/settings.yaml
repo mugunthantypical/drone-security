@@ -111,3 +111,19 @@ camera_detection:
   continuation_s: 0.85          # measured from the last strong detection
   match_iou: 0.35               # minimum overlap with the preceding box
   device: cpu
+
+camera_appearance:
+  model: data/models/prop-appearance.onnx
+  reference_dir: bubble toy     # private photos of the known bubble gun, local to this laptop
+  confidence: 0.50
+  sample_s: 0.5
+
+scene_review:
+  model: gpt-5.4-mini          # override with OPENAI_SCENE_MODEL
+  timeout_s: 25
+  cooldown_s: 8               # minimum interval between uploads from one camera
+  absence_s: 3                # debounce brief drops in the person count
+  max_width: 960              # longest horizontal snapshot dimension
+  pixel_delta: 28             # local color change after room brightness adjustment
+  block_fraction: 0.25        # changed fraction of a small tile to trigger a review
+  candidate_confidence: 0.35  # weaker local shape matches can trigger an opted-in snapshot

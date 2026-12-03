@@ -103,6 +103,8 @@ export function CameraPanel() {
   const [error, setError] = useState("");
   const [reachable, setReachable] = useState(true);
   const [detectPeople, setDetectPeople] = useState(true);
+  const [checkWeapon, setCheckWeapon] = useState(true);
+  const [reviewCameraId, setReviewCameraId] = useState<string | null>(null);
   const [drillCameraId, setDrillCameraId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -124,6 +126,7 @@ export function CameraPanel() {
 
   const selected = cameras.find((camera) => camera.id === selectedId) ?? cameras[0];
   const drill = !!selected && selected.id === drillCameraId && detectPeople;
+  const cloudReview = !!selected && selected.id === reviewCameraId;
 
   async function update(action: () => Promise<void>) {
     setBusy(true);
@@ -159,7 +162,7 @@ export function CameraPanel() {
             return (
               <button key={camera.id} title={label} aria-label={`${camera.name}, ${label}`} aria-pressed={camera.id === selected?.id}
                       className={`${buttonStyle} flex max-w-full items-center gap-2 border ${camera.id === selected?.id ? "border-sky-500 bg-sky-950" : "border-slate-700 bg-slate-950 hover:border-slate-500"}`}
-                      onClick={() => setSelectedId(camera.id)}>
+                      onClick={() => { if (camera.id !== selected?.id) setReviewCameraId(null); setSelectedId(camera.id); }}>
                 <CameraIcon />
                 <span className="truncate">{camera.name}</span>
                 <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dot}`} />
@@ -172,7 +175,8 @@ export function CameraPanel() {
       {selected && (
         <>
           {reachable && selected.state === "live" ? (
-            <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill} />
+            <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
+                           checkWeapon={checkWeapon} cloudReview={cloudReview} />
           ) : (
             <div className="grid aspect-video place-content-center gap-2 bg-slate-950 px-4 text-center text-sm text-slate-300">
               <div className="mx-auto text-slate-500"><CameraIcon /></div>
@@ -187,15 +191,25 @@ export function CameraPanel() {
                         aria-pressed={detectPeople} onClick={() => setDetectPeople((value) => !value)}>
                   YOLO {detectPeople ? "on" : "off"}
                 </button>
+                <button className={`${buttonStyle} ${checkWeapon ? "bg-emerald-950 text-emerald-300" : "bg-slate-800"}`}
+                        title="Review gun-shaped objects in the camera view, including toy replicas"
+                        aria-pressed={checkWeapon} onClick={() => setCheckWeapon((value) => !value)}>
+                  Weapon check {checkWeapon ? "on" : "off"}
+                </button>
+                <button className={`${buttonStyle} ${cloudReview ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
+                        title="Send camera snapshots to OpenAI when someone enters or the scene changes"
+                        aria-pressed={cloudReview} onClick={() => setReviewCameraId(cloudReview ? null : selected.id)}>
+                  {cloudReview ? "Stop OpenAI snapshots" : "Send snapshots to OpenAI"}
+                </button>
                 {detectPeople && (
                   <button className={`${buttonStyle} ${drill ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
                           aria-pressed={drill} onClick={() => setDrillCameraId(drill ? null : selected.id)}>
-                    Server room drill
+                    Room access
                   </button>
                 )}
                 {drill && (
-                  <a className={`${buttonStyle} text-sky-300 underline`} href="/tapo-drill.html" target="_blank" rel="noreferrer">
-                    Print drill markers
+                  <a className={`${buttonStyle} text-sky-300 underline`} href="/camera-markers.html" target="_blank" rel="noreferrer">
+                    Print badges and tag
                   </a>
                 )}
               </>

@@ -17,9 +17,13 @@ from pydantic import BaseModel
 from ..config import resolve_path
 from ..models import Feedback, FeedbackVerdict
 from ..runtime import Runtime, build
+from ..vision.bubble_reference import BubbleReference
+from ..vision.camera_appearance import CameraAppearanceCheck
 from ..vision.camera_detection import CameraDetector
 from ..vision.camera_drill import CameraDrill
 from ..vision.cameras import CameraManager
+from ..vision.prop_appearance import PropAppearance
+from ..vision.scene_review import SceneReviewer
 from .camera import camera_router
 
 
@@ -41,6 +45,13 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
              if drill_settings else None)
     camera_detector = CameraDetector(model=rt.settings["vision"]["model"], drill=drill,
                                      **rt.settings.get("camera_detection", {}))
+    appearance = None
+    if cfg := rt.settings.get("camera_appearance"):
+        reference = BubbleReference(resolve_path(cfg["reference_dir"])) if cfg.get("reference_dir") else None
+        appearance = CameraAppearanceCheck(PropAppearance(resolve_path(cfg["model"])),
+                                           cfg["confidence"], cfg["sample_s"], reference)
+    scene_review = (SceneReviewer(camera_detector, appearance, **rt.settings["scene_review"])
+                    if rt.settings.get("scene_review") else None)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -48,13 +59,15 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
             await cameras.start()
             yield
         finally:
+            if scene_review:
+                await scene_review.close()
             await cameras.close()
 
     app = FastAPI(title="Drone Security Agent", version="0.1.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=rt.settings["api"]["cors_origins"],
                        allow_methods=["*"], allow_headers=["*"])
     app.state.rt = rt
-    app.include_router(camera_router(cameras, camera_detector, drill))
+    app.include_router(camera_router(cameras, camera_detector, drill, appearance, scene_review))
 
     @app.get("/api/status")
     async def status():

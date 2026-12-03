@@ -28,15 +28,17 @@ validates every command; E-STOP. And what Codex built.
 
 Fallbacks: see ROADMAP.md "Fallback ladder". Keep a sim-mode tab ready.
 
-## Fixed camera doorway drill
+## Fixed camera doorway check
 
-Aim the Tapo at the entrance so a person can be seen from the head to below the waist. The whole view represents the restricted server room. In **Cameras**, select the Tapo, turn **YOLO on**, enable **Server room drill**, then open **Print drill markers**. Two participants can swap roles using the same badges.
+Aim the Tapo at the entrance so a person can be seen from the head to below the waist. The whole view represents the restricted server room. In **Cameras**, select the Tapo, turn **YOLO on**, enable **Room access**, then open **Print badges and tag**. Two participants can swap roles using the same badges.
 
 | What to show | What the operator should see |
 | --- | --- |
 | Enter wearing staff badge **8** at chest height. | The person box shows **Badge #8 · cleared**. |
 | Have the next participant enter with lobby-only badge **9**. | The person box shows **Badge #9 · no clearance**. An operator can check whether this visit was expected. |
 | Cover the visitor badge so the marker cannot be read. | The person stays visible while the badge reads **Unverified · no badge**. If the badge overlaps two person boxes, the label reads **Unverified · badge unclear**. |
-| In a private staged drill, present the toy with its printed prop tag visible. | The scene shows **Armed-threat drill · toy prop tag visible**. The cue is triggered by the visible tag, including when the prop sits on a table. Cover it to clear the cue. |
+| With **Weapon check on**, place the untagged toy on the table, then remove it. Repeat with a phone or a hair dryer. | Look for **Possible weapon · review** while the toy is visible. Check whether the same cue appears for the everyday object and whether it clears when the table is empty. |
+| Hold up the optional printed prop tag. | **Prop tag visible** confirms that the camera can read the tag. Cover it to clear the cue. |
+| Enable **Send snapshots to OpenAI** and introduce a bubble gun, badge, or Squid Game-style mask. For an object already in view, select **Check this frame**. | Watch for **Latest OpenAI snapshot** and compare the reported objects with the reviewed scene. Select **Stop OpenAI snapshots** when finished. |
 
-Run this from the live camera panel with the patrol idle. The marker checks happen locally. The fixed-camera drill does not require enrollment photos or a flying drone.
+Run these checks from the live camera panel with the patrol idle. The badge, prop-tag, and weapon-appearance checks run locally.

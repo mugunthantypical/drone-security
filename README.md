@@ -58,11 +58,31 @@ The preview samples the selected camera's latest frame locally. Video keeps play
 
 For a doorway test, frame the head and torso of someone standing at the entrance. Try a side turn, then step completely out of view. These two checks exercise partial views and confirm that the box clears on exit. Frigate also uses recent scores to judge weak detections in video. [Frigate object score filters](https://docs.frigate.video/configuration/object_filters/)
 
-### Server room drill
+### Untagged toy-gun check
 
-With **YOLO on**, select **Server room drill** for the camera pointed at your demo entrance. Its entire view represents the restricted room. **Print drill markers** opens a printable sheet with two badges and a separate toy-prop tag. Wear one badge at chest height and face the tag toward the camera. [Open the marker sheet on localhost](http://localhost:5173/tapo-drill.html)
+In the backend virtual environment, run `python scripts/setup_prop_appearance.py` from `backend/` once with internet access. The script downloads the ONNX weights, checks their SHA-256 digest, and writes them to `data/models/` under the repository root. Inference then runs locally with OpenCV. The model card lists Apache-2.0 and the exported model metadata lists AGPL-3.0. The setup script fetches the weights separately. [Pinned model release](https://huggingface.co/ECE-Software/t1-weapon-fp32/tree/c7a093b53e59ce25abac9d35aa4fc1122915832f)
 
-The person box shows the badge's access to this room. Staff badge **8** is cleared. Visitor badge **9** has lobby clearance only. A missing badge or one that could belong to either of two people leaves access **unverified**. Showing the prop tag displays **Armed-threat drill · toy prop tag visible** anywhere in the scene. This cue reads the printed tag. Use the fixed-camera drill for local operator review. [Walk through the demo](docs/demo-script.md#fixed-camera-doorway-drill)
+Open a live Tapo camera with **Weapon check on**. Place the untagged toy in view. When the model finds a gun-shaped object, the preview shows **Possible weapon · review**. The cue applies to the whole scene, including objects on a table. It works with person labels and room access checks switched off.
+
+For the specific bubble gun, place reference photos in the optional `bubble toy/` folder at the repository root. The camera compares the current view with those photos locally. **Bubble gun · photo match** and **Possible weapon · review** can appear together when both checks match. On the supplied photos, the general detector flagged the two side views and missed the front and top views.
+
+The reference matcher recognized all four enrolled views and 16 resized, rotated test images placed on another background. It also rejected the 22 control images tested. With each angle withheld in turn, it recognized two of the four at 1280 pixels. Include reference photos from the front, top and both sides. In a live TC41 test, the local match was intermittent. OpenAI identified the bubble gun in one snapshot and returned broader toy or gun-shaped labels in others.
+
+The local model flagged two cap-pistol photos in a small test. It missed the colorful water and foam blasters and produced no cue for a power drill or hair dryer. Appearance alone can match a toy replica, a real firearm, or a similar-looking object. Try the actual toy at the intended camera distance and compare it with an empty table and everyday lookalikes. Click **Weapon check on** to pause this check.
+
+### OpenAI snapshot review
+
+Install `python -m pip install -r requirements-scene-review.txt` in the backend environment. Select **Send snapshots to OpenAI** under the chosen camera. If prompted, enter your OpenAI API key on localhost and select **Save API key**. The backend stores it in the laptop's credential manager. You can also configure `OPENAI_API_KEY` in the project’s `.env` file.
+
+The camera sends one snapshot when the person count increases, a new gun-like shape appears, or a change in the scene settles. An unchanged view sends no further images. The default eight-second interval limits repeated requests. A weaker local match can trigger snapshot review without displaying a weapon cue. In a test, both a bubble gun and a household drill fell into that range. These thresholds are in `config/settings.yaml`. Use `OPENAI_SCENE_MODEL` to override the cloud model.
+
+**Latest OpenAI snapshot** lists reported items such as a Squid Game-style mask, badge, bubble gun, toy-like gun, or gun-shaped object. These labels describe the reviewed image. If an object was already on the table when you enabled review, select **Check this frame**. Select **Stop OpenAI snapshots** to stop sending new images. Opening a camera starts with cloud review off.
+
+### Room access and optional prop tag
+
+With **YOLO on**, select **Room access** for the camera pointed at the entrance. Its entire view represents the restricted room. **Print badges and tag** opens a printable sheet. Wear one badge at chest height and face it toward the camera. [Open the marker sheet on localhost](http://localhost:5173/camera-markers.html)
+
+Staff badge **8** is cleared for this room. Visitor badge **9** has lobby clearance only. A missing badge or one that could belong to either of two people leaves access **unverified**. Showing the separate printed prop tag displays **Prop tag visible**. [Doorway camera walkthrough](docs/demo-script.md#fixed-camera-doorway-check)
 
 ### Taking the cameras out
 

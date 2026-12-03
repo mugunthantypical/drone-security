@@ -50,6 +50,21 @@ class CameraDetections(BaseModel):
     drill: CameraDrillResult | None = None
 
 
+class CameraAppearance(BaseModel):
+    stream_id: str
+    possible_weapon: bool
+    bubble_gun: bool = False
+
+
+class CameraSceneReview(BaseModel):
+    stream_id: str
+    state: Literal["watching", "reviewing", "reviewed", "unavailable"]
+    labels: list[str] = Field(default_factory=list)
+    captured_at: float | None = None
+    detail: str | None = None
+    needs_key: bool = False
+
+
 class AgentState(str, Enum):
     IDLE = "IDLE"
     PRE_FLIGHT_CHECK = "PRE_FLIGHT_CHECK"
