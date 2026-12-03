@@ -17,7 +17,7 @@ underneath all of it.
 cd backend
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pytest                                               # 28 tests
+pytest                                               # backend tests
 python -m dronesec sim --scenario full_demo          # one headless patrol, events printed
 python -m dronesec adapt-demo                        # mission → feedback → mission: watch CP-B adapt
 python -m dronesec serve                             # API on :8000, docs at /docs
@@ -54,7 +54,15 @@ Camera passwords are saved in Windows Credential Manager, macOS Keychain, or the
 
 Install `python -m pip install -r requirements-detection.txt` in the backend virtual environment. Open a live camera in the dashboard. **YOLO on** shows person boxes and confidence scores. Click it to pause labels while the video keeps playing. The first run downloads the `yolo11n.pt` weights. Run it once with internet before using the dashboard offline. [Ultralytics prediction guide](https://docs.ultralytics.com/modes/predict/)
 
-The preview samples the selected camera's latest frame locally. The MJPEG video and person labels update independently. The `camera_detection` settings control the model's input size, confidence threshold, and device. The boxes are for live viewing. The Tapo preview runs alongside the simulator.
+The preview samples the selected camera's latest frame locally. Video keeps playing while YOLO works. By default, YOLO uses a 512-pixel input and needs 45% confidence to show a new person. For up to 0.85 seconds after a strong detection, a box that overlaps the previous one can stay visible at 30% confidence. If YOLO finds no box, the overlay clears and can briefly show **Person seen just now · rechecking**. Adjust these thresholds under `camera_detection` in [settings.yaml](config/settings.yaml).
+
+For a doorway test, frame the head and torso of someone standing at the entrance. Try a side turn, then step completely out of view. These two checks exercise partial views and confirm that the box clears on exit. Frigate also uses recent scores to judge weak detections in video. [Frigate object score filters](https://docs.frigate.video/configuration/object_filters/)
+
+### Server room drill
+
+With **YOLO on**, select **Server room drill** for the camera pointed at your demo entrance. Its entire view represents the restricted room. **Print drill markers** opens a printable sheet with two badges and a separate toy-prop tag. Wear one badge at chest height and face the tag toward the camera. [Open the marker sheet on localhost](http://localhost:5173/tapo-drill.html)
+
+The person box shows the badge's access to this room. Staff badge **8** is cleared. Visitor badge **9** has lobby clearance only. A missing badge or one that could belong to either of two people leaves access **unverified**. Showing the prop tag displays **Armed-threat drill · toy prop tag visible** anywhere in the scene. This cue reads the printed tag. Use the fixed-camera drill for local operator review. [Walk through the demo](docs/demo-script.md#fixed-camera-doorway-drill)
 
 ### Taking the cameras out
 

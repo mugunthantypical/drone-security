@@ -2,36 +2,87 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+from weakref import WeakKeyDictionary
 
 from ..models import CameraDetections, PersonDetection
 from .camera import CameraFeed
 
+if TYPE_CHECKING:
+    from .camera_drill import CameraDrill
+
+
+def _overlap(first: PersonDetection, second: PersonDetection) -> float:
+    x1, y1, x2, y2 = first.box
+    a1, b1, a2, b2 = second.box
+    intersection = max(0., min(x2, a2) - max(x1, a1)) * max(0., min(y2, b2) - max(y1, b1))
+    union = (x2 - x1) * (y2 - y1) + (a2 - a1) * (b2 - b1) - intersection
+    return intersection / union if union > 0 else 0.
+
+
+@dataclass
+class _RecentPeople:
+    stream_id: str
+    # Only a fresh high-confidence box can seed or renew a continuation window.
+    boxes: list[tuple[PersonDetection, float]] = field(default_factory=list)
+
+    def select(self, candidates: list[PersonDetection], now: float, threshold: float,
+               window: float, min_overlap: float) -> list[PersonDetection]:
+        previous = [(person, seen) for person, seen in self.boxes if now - seen <= window]
+        current = []
+        updated = []
+        for person in sorted(candidates, key=lambda p: p.confidence, reverse=True):
+            matches = [(_overlap(person, other), i) for i, (other, _) in enumerate(previous)]
+            score, index = max(matches, default=(0., -1))
+            strong = person.confidence >= threshold
+            if score < min_overlap and not strong:
+                continue
+            last_strong = previous.pop(index)[1] if score >= min_overlap else now
+            current.append(person)
+            updated.append((person, now if strong else last_strong))
+        self.boxes = updated + previous
+        return current
+
 
 class CameraDetector:
     def __init__(self, model: str = "yolo11n.pt", confidence: float = 0.45,
-                 image_size: int = 416, device: str = "cpu") -> None:
+                 image_size: int = 512, device: str = "cpu", continuation_confidence: float = 0.30,
+                 continuation_s: float = 0.85, match_iou: float = 0.35,
+                 drill: CameraDrill | None = None) -> None:
+        if not (0 < continuation_confidence <= 1 and 0 < confidence <= 1 and
+                0 < match_iou <= 1 and continuation_s >= 0):
+            raise ValueError("Invalid camera detection thresholds or continuation window")
         self.model = model
         self.confidence = confidence
+        self.continuation_confidence = min(continuation_confidence, confidence)
+        self.continuation_s = continuation_s
+        self.match_iou = match_iou
         self.image_size = image_size
         self.device = device
+        self.drill = drill
         self._yolo = None
         self._lock = asyncio.Lock()
+        self._history: WeakKeyDictionary[CameraFeed, _RecentPeople] = WeakKeyDictionary()
 
-    async def detect(self, feed: CameraFeed) -> CameraDetections | None:
+    async def detect(self, feed: CameraFeed, *, drill: bool = False) -> CameraDetections | None:
         async with self._lock:
             stream_id, jpeg = feed.stream_id, feed.jpeg
             if feed.state != "live" or stream_id is None or jpeg is None:
                 return None
-            work = asyncio.create_task(asyncio.to_thread(self._predict, stream_id, jpeg))
+            history = self._history.get(feed)
+            if history is None or history.stream_id != stream_id:
+                history = self._history[feed] = _RecentPeople(stream_id)
+            work = asyncio.create_task(asyncio.to_thread(self._predict, history, jpeg, feed.frame_time, drill))
             try:
                 result = await asyncio.shield(work)
             except asyncio.CancelledError:
                 # Let the native call finish before another request touches the model.
                 await asyncio.gather(work, return_exceptions=True)
                 raise
-            return result if feed.stream_id == stream_id else None
+            return result if feed.state == "live" and feed.stream_id == stream_id else None
 
-    def _predict(self, stream_id: str, jpeg: bytes) -> CameraDetections | None:
+    def _predict(self, history: _RecentPeople, jpeg: bytes, frame_time: float, drill: bool) -> CameraDetections | None:
         import cv2
         import numpy as np
         from ultralytics import YOLO
@@ -41,11 +92,15 @@ class CameraDetector:
             return None
         if self._yolo is None:
             self._yolo = YOLO(self.model)
-        result = self._yolo.predict(frame, classes=[0], imgsz=self.image_size, conf=self.confidence,
+        result = self._yolo.predict(frame, classes=[0], imgsz=self.image_size, conf=self.continuation_confidence,
                                     device=self.device, verbose=False)[0]
         height, width = frame.shape[:2]
-        people = [] if result.boxes is None else [
+        candidates = [] if result.boxes is None else [
             PersonDetection(box=box, confidence=confidence)
             for box, confidence in zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist())
         ]
-        return CameraDetections(stream_id=stream_id, width=width, height=height, people=people)
+        people = history.select(candidates, frame_time, self.confidence, self.continuation_s, self.match_iou)
+        detections = CameraDetections(stream_id=history.stream_id, width=width, height=height, people=people)
+        if drill and self.drill is not None:
+            detections.drill = self.drill.assess(frame, people)
+        return detections

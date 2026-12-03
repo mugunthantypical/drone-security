@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -23,11 +23,31 @@ class PersonDetection(BaseModel):
     confidence: float
 
 
+class AuthStatus(str, Enum):
+    AUTHORIZED = "authorized"      # registered badge, allowed in this zone
+    UNREGISTERED = "unregistered"  # badge seen, but unknown or not allowed here
+    UNVERIFIED = "unverified"      # no badge seen (NOT the same as unauthorized)
+
+
+class DrillBadge(BaseModel):
+    person_index: int
+    status: AuthStatus
+    reason: Literal["allowed", "wrong_zone", "unknown", "missing", "ambiguous"]
+    marker_id: int | None
+
+
+class CameraDrillResult(BaseModel):
+    zone: str
+    prop_visible: bool
+    badges: list[DrillBadge]
+
+
 class CameraDetections(BaseModel):
     stream_id: str
     width: int
     height: int
     people: list[PersonDetection]
+    drill: CameraDrillResult | None = None
 
 
 class AgentState(str, Enum):
@@ -44,12 +64,6 @@ class AgentState(str, Enum):
     COMPLETED = "COMPLETED"
     ABORTED = "ABORTED"
     EMERGENCY = "EMERGENCY"
-
-
-class AuthStatus(str, Enum):
-    AUTHORIZED = "authorized"      # registered badge, allowed in this zone
-    UNREGISTERED = "unregistered"  # badge seen, but unknown or not allowed here
-    UNVERIFIED = "unverified"      # no badge seen (NOT the same as unauthorized)
 
 
 class Severity(str, Enum):

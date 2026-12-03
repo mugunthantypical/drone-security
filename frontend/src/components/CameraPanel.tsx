@@ -103,6 +103,7 @@ export function CameraPanel() {
   const [error, setError] = useState("");
   const [reachable, setReachable] = useState(true);
   const [detectPeople, setDetectPeople] = useState(true);
+  const [drillCameraId, setDrillCameraId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +123,7 @@ export function CameraPanel() {
   }, []);
 
   const selected = cameras.find((camera) => camera.id === selectedId) ?? cameras[0];
+  const drill = !!selected && selected.id === drillCameraId && detectPeople;
 
   async function update(action: () => Promise<void>) {
     setBusy(true);
@@ -170,7 +172,7 @@ export function CameraPanel() {
       {selected && (
         <>
           {reachable && selected.state === "live" ? (
-            <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} />
+            <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill} />
           ) : (
             <div className="grid aspect-video place-content-center gap-2 bg-slate-950 px-4 text-center text-sm text-slate-300">
               <div className="mx-auto text-slate-500"><CameraIcon /></div>
@@ -180,10 +182,23 @@ export function CameraPanel() {
           )}
           <div className="flex flex-wrap items-center gap-2 px-4 py-2">
             {reachable && selected.state === "live" && (
-              <button className={`${buttonStyle} ${detectPeople ? "bg-emerald-950 text-emerald-300" : "bg-slate-800"}`}
-                      aria-pressed={detectPeople} onClick={() => setDetectPeople((value) => !value)}>
-                YOLO {detectPeople ? "on" : "off"}
-              </button>
+              <>
+                <button className={`${buttonStyle} ${detectPeople ? "bg-emerald-950 text-emerald-300" : "bg-slate-800"}`}
+                        aria-pressed={detectPeople} onClick={() => setDetectPeople((value) => !value)}>
+                  YOLO {detectPeople ? "on" : "off"}
+                </button>
+                {detectPeople && (
+                  <button className={`${buttonStyle} ${drill ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
+                          aria-pressed={drill} onClick={() => setDrillCameraId(drill ? null : selected.id)}>
+                    Server room drill
+                  </button>
+                )}
+                {drill && (
+                  <a className={`${buttonStyle} text-sky-300 underline`} href="/tapo-drill.html" target="_blank" rel="noreferrer">
+                    Print drill markers
+                  </a>
+                )}
+              </>
             )}
             <button className={`${buttonStyle} bg-slate-800`} disabled={busy || !reachable}
                     onClick={() => { setEditor(selected); setError(""); }}>Edit camera</button>

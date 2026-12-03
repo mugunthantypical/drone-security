@@ -76,9 +76,10 @@ def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
         finally:
             await frames.aclose()
 
-    def predict(_detector, stream_id, jpeg):
+    def predict(_detector, history, jpeg, frame_time, drill):
         assert jpeg.startswith(b"test-jpeg-")
-        return CameraDetections(stream_id=stream_id, width=640, height=360,
+        assert frame_time > 0
+        return CameraDetections(stream_id=history.stream_id, width=640, height=360,
                                 people=[PersonDetection(box=(25, 45, 90, 180), confidence=0.92)])
 
     monkeypatch.setitem(sys.modules, "cv2", cv2)
@@ -161,3 +162,38 @@ def test_saved_cameras_reconnect_independently_and_restore(make_rt, monkeypatch,
     with TestClient(create_app(rt), **options) as client:
         assert wait_for_camera(client, door["id"], "live")["ip"] == "192.168.1.80"
         wait_for_camera(client, desk["id"], "live")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_weak_person_box_requires_recent_evidence_on_the_same_feed(make_rt, monkeypatch, anyio_backend):
+    detector = CameraDetector(**make_rt().settings["camera_detection"])
+    strong = PersonDetection(box=(10, 10, 110, 190), confidence=0.78)
+    weak = PersonDetection(box=(15, 12, 113, 187), confidence=0.34)
+    elsewhere = PersonDetection(box=(140, 10, 240, 190), confidence=0.40)
+    duplicate = PersonDetection(box=(17, 16, 108, 183), confidence=0.31)
+    samples = {b"strong": [strong], b"weak": [weak, elsewhere, duplicate], b"empty": []}
+
+    def predict(history, jpeg, timestamp, drill):
+        people = history.select(samples[jpeg], timestamp, detector.confidence,
+                                detector.continuation_s, detector.match_iou)
+        return CameraDetections(stream_id=history.stream_id, width=320, height=240, people=people)
+
+    monkeypatch.setattr(detector, "_predict", predict)
+    door, desk = camera.CameraFeed(), camera.CameraFeed()
+    door.state = desk.state = "live"
+    door.stream_id, desk.stream_id = "door", "desk"
+
+    async def observe(feed, frame, timestamp):
+        feed.jpeg, feed.frame_time = frame, timestamp
+        return (await detector.detect(feed)).people
+
+    assert await observe(door, b"weak", 10) == []
+    assert await observe(door, b"strong", 10.1) == [strong]
+    assert await observe(door, b"empty", 10.2) == []
+    assert await observe(door, b"weak", 10.3) == [weak]
+    assert await observe(desk, b"weak", 10.4) == []
+    assert await observe(door, b"weak", 11.1) == []
+    assert await observe(door, b"strong", 11.2) == [strong]
+    door.stream_id = "door-reconnected"
+    assert await observe(door, b"weak", 11.3) == []

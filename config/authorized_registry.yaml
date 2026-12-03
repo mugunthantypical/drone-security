@@ -10,4 +10,8 @@ badges:
     name: Daniel (IT)
     role: staff
     allowed_zones: [public, server_room]
+  9:
+    name: Demo visitor
+    role: visitor
+    allowed_zones: [public]
   # 13 is printed but deliberately NOT registered: demo of an unregistered badge.

@@ -4,11 +4,12 @@ import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from ..storage.camera_secrets import CameraSecretsUnavailable
 from ..models import CameraDetections
 from ..vision.camera_detection import CameraDetector
+from ..vision.camera_drill import CameraDrill, MarkerRole
 from ..vision.camera_discovery import discover_cameras
 from ..vision.cameras import CameraManager, CameraSettings
 
@@ -27,7 +28,7 @@ def require_local_dashboard(request: Request) -> None:
         raise HTTPException(403, "Open the dashboard on localhost to access the camera.")
 
 
-def camera_router(manager: CameraManager, detector: CameraDetector) -> APIRouter:
+def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill: CameraDrill | None) -> APIRouter:
     router = APIRouter(prefix="/api/cameras", dependencies=[Depends(require_local_dashboard)])
 
     @router.get("")
@@ -40,6 +41,16 @@ def camera_router(manager: CameraManager, detector: CameraDetector) -> APIRouter
             return await asyncio.to_thread(discover_cameras, manager.discovery_s)
         except OSError:
             raise HTTPException(503, "Local discovery is unavailable. Enter the camera IP from the Tapo app.") from None
+
+    @router.get("/drill/markers/{role}.png", response_class=Response)
+    async def drill_marker(role: MarkerRole):
+        if camera_drill is None:
+            raise HTTPException(503, "Set camera_drill in settings.yaml to enable this drill.")
+        try:
+            png = await asyncio.to_thread(camera_drill.marker_png, role)
+        except (ImportError, AttributeError):
+            raise HTTPException(503, "Install the camera dependencies for OpenCV ArUco markers.") from None
+        return Response(png, media_type="image/png", headers={"Cross-Origin-Resource-Policy": "same-origin"})
 
     async def save(request: Request, camera_id: str | None = None):
         try:
@@ -89,13 +100,15 @@ def camera_router(manager: CameraManager, detector: CameraDetector) -> APIRouter
         return StreamingResponse(feed.mjpeg(), media_type="multipart/x-mixed-replace; boundary=frame",
                                  headers={"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin"})
 
-    @router.get("/{camera_id}/detections")
-    async def detections(camera_id: str) -> CameraDetections | None:
+    @router.get("/{camera_id}/detections", response_model_exclude_unset=True)
+    async def detections(camera_id: str, drill: bool = False) -> CameraDetections | None:
         feed = manager.feeds.get(camera_id)
         if feed is None:
             raise HTTPException(404, "Unknown camera.")
+        if drill and camera_drill is None:
+            raise HTTPException(503, "Set camera_drill in settings.yaml to enable this drill.")
         try:
-            return await detector.detect(feed)
+            return await detector.detect(feed, drill=drill)
         except ImportError:
             raise HTTPException(503, "Install the backend dependencies in requirements-detection.txt.") from None
         except Exception:

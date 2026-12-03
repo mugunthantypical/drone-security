@@ -97,7 +97,17 @@ camera:
   max_retry_s: 30
   discovery_s: 2
 
+camera_drill:
+  zone: server_room
+  staff_id: 8
+  visitor_id: 9
+  prop_dictionary: DICT_5X5_50  # Separate from badges and checkpoint markers.
+  prop_id: 0
+
 camera_detection:
-  image_size: 416
-  confidence: 0.45
+  image_size: 512
+  confidence: 0.45              # confidence required for a new person
+  continuation_confidence: 0.30 # accept a weaker current box near a recent strong one
+  continuation_s: 0.85          # measured from the last strong detection
+  match_iou: 0.35               # minimum overlap with the preceding box
   device: cpu

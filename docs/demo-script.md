@@ -27,3 +27,16 @@ Line: "That's the adaptive part. Bounded, logged, explainable. No retraining nee
 validates every command; E-STOP. And what Codex built.
 
 Fallbacks: see ROADMAP.md "Fallback ladder". Keep a sim-mode tab ready.
+
+## Fixed camera doorway drill
+
+Aim the Tapo at the entrance so a person can be seen from the head to below the waist. The whole view represents the restricted server room. In **Cameras**, select the Tapo, turn **YOLO on**, enable **Server room drill**, then open **Print drill markers**. Two participants can swap roles using the same badges.
+
+| What to show | What the operator should see |
+| --- | --- |
+| Enter wearing staff badge **8** at chest height. | The person box shows **Badge #8 · cleared**. |
+| Have the next participant enter with lobby-only badge **9**. | The person box shows **Badge #9 · no clearance**. An operator can check whether this visit was expected. |
+| Cover the visitor badge so the marker cannot be read. | The person stays visible while the badge reads **Unverified · no badge**. If the badge overlaps two person boxes, the label reads **Unverified · badge unclear**. |
+| In a private staged drill, present the toy with its printed prop tag visible. | The scene shows **Armed-threat drill · toy prop tag visible**. The cue is triggered by the visible tag, including when the prop sits on a table. Cover it to clear the cue. |
+
+Run this from the live camera panel with the patrol idle. The marker checks happen locally. The fixed-camera drill does not require enrollment photos or a flying drone.

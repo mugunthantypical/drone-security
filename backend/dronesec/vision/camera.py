@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from typing import Protocol
 from uuid import uuid4
@@ -25,6 +26,7 @@ class CameraFeed:
         self.message = ""
         self.stream_id: str | None = None
         self.jpeg: bytes | None = None
+        self.frame_time = 0.0
         self._updated = asyncio.Event()
         self._stop = asyncio.Event()
         self._task: asyncio.Task | None = None
@@ -69,6 +71,7 @@ class CameraFeed:
                 self.stream_id = uuid4().hex
                 self.state, self.message = "live", ""
             self.jpeg = jpeg
+            self.frame_time = time.monotonic()
             self._notify_viewers()
 
     async def _run(self, source: CameraSource) -> None:

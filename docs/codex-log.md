@@ -10,6 +10,7 @@ it becomes a slide.
 | 2026-12-03 | Arvind | Reuse the fast preview across Tapo cameras | Camera source interface, Tapo RTSP adapter, README setup, and agent skill | Yes |
 | 2026-12-03 | Arvind | Set up and manage more Tapo cameras | Nearby discovery, camera status icons, saved credentials, reconnects, and portable Wi-Fi setup | Yes |
 | 2026-12-03 | Arvind | Label people in live Tapo video with YOLO | Local YOLO inference and confidence boxes alongside the low-latency camera preview | Yes |
+| 2026-12-03 | Arvind | Fix intermittent person labels and stage a restricted-room drill | Reproduced a missed close-up, tuned YOLO on both screenshots, and added same-frame badge checks and a tagged toy-prop cue to the fixed camera preview | Yes |
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

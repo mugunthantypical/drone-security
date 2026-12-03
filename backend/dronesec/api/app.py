@@ -18,6 +18,7 @@ from ..config import resolve_path
 from ..models import Feedback, FeedbackVerdict
 from ..runtime import Runtime, build
 from ..vision.camera_detection import CameraDetector
+from ..vision.camera_drill import CameraDrill
 from ..vision.cameras import CameraManager
 from .camera import camera_router
 
@@ -35,7 +36,11 @@ class FeedbackRequest(BaseModel):
 def create_app(rt: Runtime | None = None) -> FastAPI:
     rt = rt or build(scenario=os.environ.get("DRONESEC_SCENARIO"), video=os.environ.get("DRONESEC_VIDEO"))
     cameras = CameraManager(rt.store, **rt.settings.get("camera", {}))
-    camera_detector = CameraDetector(model=rt.settings["vision"]["model"], **rt.settings.get("camera_detection", {}))
+    drill_settings = rt.settings.get("camera_drill")
+    drill = (CameraDrill(rt.agent.risk.registry, rt.settings["vision"]["aruco_dict"], **drill_settings)
+             if drill_settings else None)
+    camera_detector = CameraDetector(model=rt.settings["vision"]["model"], drill=drill,
+                                     **rt.settings.get("camera_detection", {}))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -49,7 +54,7 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=rt.settings["api"]["cors_origins"],
                        allow_methods=["*"], allow_headers=["*"])
     app.state.rt = rt
-    app.include_router(camera_router(cameras, camera_detector))
+    app.include_router(camera_router(cameras, camera_detector, drill))
 
     @app.get("/api/status")
     async def status():

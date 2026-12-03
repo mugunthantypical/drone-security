@@ -86,4 +86,16 @@ export interface CameraDetections {
   width: number;
   height: number;
   people: { box: [number, number, number, number]; confidence: number }[];
+  drill?: {
+    zone: string;
+    prop_visible: boolean;
+    badges: DrillBadge[];
+  } | null;
+}
+
+export interface DrillBadge {
+  person_index: number;
+  status: "authorized" | "unverified" | "unregistered";
+  marker_id: number | null;
+  reason: "allowed" | "wrong_zone" | "unknown" | "missing" | "ambiguous";
 }
