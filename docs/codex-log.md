@@ -23,6 +23,8 @@ Recorded the December 4 Tello hardware results and the outstanding router-mode c
 
 Added a [Windows camera viewer for the KY UFO mini drone](hardware/ky-ufo.md). The laptop decoded a frame during a physical connection test and returned to its waiting state when Windows rejoined the home Wi-Fi.
 
+Added browser-only keyboard and on-screen input checks to the KY UFO viewer. Documented the three-laptop LAN layout and the proposed two-camera positioning setup in the README.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

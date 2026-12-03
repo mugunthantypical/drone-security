@@ -14,3 +14,9 @@ The phone app showed video while connected to `FLOW-UFO-303570`. The iPhone repo
 4. The page updates automatically. If it displays a picture, move an object in front of the camera to verify live video. If it reports a stream error, note the message. Reconnect Windows to the original Wi-Fi when finished. Ctrl+C in the viewer terminal stops the server.
 
 The viewer reads camera video and sends the camera keepalive. Flight controls remain in the vendor app or physical controller. The Tello and Tapo use separate connections.
+
+### Laptop controller
+
+Open **Flight controls** below the video to check keyboard or on-screen inputs. WASD controls forward, back and sideways input. The up and down arrows control throttle, and the left and right arrows control yaw. Release the controls to return them to neutral. This input test works offline with the aircraft powered off.
+
+Laptop video has been verified on this aircraft. Hardware flight is pending identification of its control variant and checks of neutral, landing and link-loss behavior. Several aircraft use the KY UFO app and the same RTSP endpoint. A model number from the box or airframe can narrow the choice. [Community hardware compatibility notes](https://github.com/marshallrichards/turbodrone)

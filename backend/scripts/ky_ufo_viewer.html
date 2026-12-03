@@ -11,6 +11,17 @@
   .screen { background: #080d10; border: 1px solid #344447; border-radius: 10px; aspect-ratio: 16/9; display: grid; place-items: center; overflow: hidden; }
   img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
   p { color: #b1c6c7; padding: 1rem; text-align: center; }
+  details { margin: 1rem 0; border: 1px solid #344447; border-radius: 8px; }
+  summary { padding: .8rem 1rem; cursor: pointer; font-weight: 600; }
+  #input-pad { margin: 0 .5rem .5rem; padding: .5rem; border-radius: 5px; }
+  #input-pad:focus-visible, button:focus-visible { outline: 2px solid #92dfd2; }
+  #input-pad p { text-align: left; padding: 0; margin: 0 0 .8rem; font-size: .92rem; }
+  #axes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .5rem 1.2rem; }
+  .axis { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .3rem; align-items: center; }
+  .axis label { display: block; color: #b1c6c7; font-size: .8rem; }
+  .axis output { display: block; font-size: .93rem; font-weight: 600; }
+  .axis button { padding: .65rem .15rem; border: 1px solid #405153; border-radius: 5px; background: #182428; color: inherit; cursor: pointer; touch-action: none; user-select: none; }
+  .axis button[aria-pressed="true"] { background: #9be6d2; color: #102b23; }
   [hidden] { display: none; }
 </style>
 <main>
@@ -19,6 +30,13 @@
     <img id="camera" alt="Live drone camera" hidden>
     <p id="message" role="status">Checking camera connection…</p>
   </div>
+  <details id="controls">
+    <summary>Flight controls · input test</summary>
+    <div id="input-pad" tabindex="0" role="group" aria-label="Flight control input test" aria-describedby="control-help">
+      <p id="control-help">Aircraft motors disconnected. Hold WASD or the arrow keys, or hold the on-screen buttons. Release to center.</p>
+      <div id="axes"></div>
+    </div>
+  </details>
 </main>
 <script>
   const camera = document.querySelector('#camera');
@@ -54,5 +72,93 @@
     }
   }
   refresh();
+</script>
+<script>
+  const controls = document.querySelector('#controls');
+  const pad = document.querySelector('#input-pad');
+  const buttons = new Map();
+  const heldKeys = new Map();
+  const pointers = new Map();
+  const axes = [
+    ['pitch', 'Pitch', ['KeyW', 'W', 'Forward'], ['KeyS', 'S', 'Back']],
+    ['roll', 'Roll', ['KeyA', 'A', 'Left'], ['KeyD', 'D', 'Right']],
+    ['throttle', 'Throttle', ['ArrowUp', '↑', 'Up'], ['ArrowDown', '↓', 'Down']],
+    ['yaw', 'Yaw', ['ArrowLeft', '←', 'Turn left'], ['ArrowRight', '→', 'Turn right']]
+  ];
+  for (const [axis, name, first, second] of axes) {
+    const row = document.createElement('div');
+    row.className = 'axis';
+    row.innerHTML = `<div><label for="out-${axis}">${name}</label><output id="out-${axis}" data-axis="${axis}">Neutral</output></div>`;
+    for (const [code, key, direction] of [first, second]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.code = code;
+      button.textContent = `${key} ${direction}`;
+      button.setAttribute('aria-pressed', 'false');
+      row.append(button);
+      buttons.set(code, button);
+    }
+    document.querySelector('#axes').append(row);
+  }
+
+  function updateAxes() {
+    const held = new Set([...heldKeys.values(), ...pointers.values()]);
+    for (const [code, button] of buttons) {
+      button.setAttribute('aria-pressed', String(held.has(code)));
+    }
+    for (const [axis, , first, second] of axes) {
+      const direction = Number(held.has(second[0])) - Number(held.has(first[0]));
+      document.querySelector('#out-' + axis).textContent =
+        direction === 0 ? 'Neutral' : (direction > 0 ? second[2] : first[2]);
+    }
+  }
+  function resetInputs() {
+    heldKeys.clear();
+    pointers.clear();
+    updateAxes();
+  }
+
+  pad.addEventListener('keydown', event => {
+    if (!controls.open || event.ctrlKey || event.altKey || event.metaKey) return;
+    let code = event.code;
+    if (code === 'Space' || code === 'Enter') code = event.target.dataset.code;
+    if (!buttons.has(code)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    heldKeys.set(event.code, code);
+    updateAxes();
+  });
+  pad.addEventListener('keyup', event => {
+    if (heldKeys.delete(event.code)) {
+      event.preventDefault();
+      updateAxes();
+    }
+  });
+  pad.addEventListener('pointerdown', event => {
+    const button = event.target.closest('button[data-code]');
+    if (!controls.open || !button || event.button !== 0) return;
+    event.preventDefault();
+    pad.focus({preventScroll: true});
+    button.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, button.dataset.code);
+    updateAxes();
+  });
+  function releasePointer(event) {
+    if (pointers.delete(event.pointerId)) updateAxes();
+  }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    pad.addEventListener(type, releasePointer);
+  }
+  pad.addEventListener('focusout', event => {
+    if (!pad.contains(event.relatedTarget)) resetInputs();
+  });
+  controls.addEventListener('toggle', () => {
+    resetInputs();
+    if (controls.open) pad.focus({preventScroll: true});
+  });
+  window.addEventListener('blur', resetInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetInputs();
+  });
 </script>
 </html>

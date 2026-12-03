@@ -106,6 +106,12 @@ The laptop and cameras need to reach each other on a local network. They can use
 
 For repeated trips, put the laptop and cameras on a travel router's Wi-Fi. Set up its 2.4 GHz network and reserve an IP for each camera once. The cameras can use the same Wi-Fi and IPs at each venue, with the phone hotspot supplying internet to the router if needed. Local video can run on the router's LAN without internet.
 
+For three drone laptops, connect each laptop's built-in Wi-Fi or Ethernet to that router and use one USB Wi-Fi adapter per laptop for its assigned drone. In direct mode, the Tello uses its RMTT network; each mini drone has its own Wi-Fi network. Keep the router LAN on a separate subnet from all drone networks. Give the two fixed cameras access to the router LAN and run their video processing on one laptop. This topology also works with USB Ethernet adapters: cable those to LAN ports and use built-in Wi-Fi for the drones.
+
+Local RTSP video and installed local models work with the router WAN unplugged. A phone USB internet tether to the laptop making cloud requests can supply internet for that laptop. For internet on all three laptops, give the router a supported internet uplink. The KY UFO viewer runs on localhost on its assigned laptop. One dashboard for all three laptops would need a separate network service.
+
+For positioning, mount both cameras with overlapping views from different angles. Keep pan, tilt and zoom fixed after calibration. Give each drone a distinct visible marker, calibrate both cameras against the same measured reference, and check estimates against known positions and timestamp differences before using them. A lost marker or excessive timing difference should yield an unknown position.
+
 ## Real hardware
 
 ```bash
