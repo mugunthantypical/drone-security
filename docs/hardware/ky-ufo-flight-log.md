@@ -52,3 +52,5 @@ Repeat left and right turns from the same heading at a steady hover. Record shor
 The operator reported good initial forward speed at the new **↑** setting. While still holding the key, the aircraft then seemed to resist forward movement. After release, it appeared to adjust itself.
 
 An offline 201-frame replay reached pitch 168 on frame ten and held it until key release, which sent neutral 128. Added a **TX pitch** readout showing the last pitch value the laptop sent successfully. This exposes the input without increasing pitch or changing the flight controls. The aircraft's response during the reported slowdown and whether it received every frame remain unverified.
+
+The operator repeated the test and saw **TX pitch** start at 128, reach 168, and stay at 168 while the aircraft slowed. This verifies the laptop's command output during the symptom. The next comparison is to hold **↑** in opposite headings over the same clear area, at a similar height and charge, and see whether the slowdown follows time from keypress or the aircraft's location. No further pitch increase was made.
