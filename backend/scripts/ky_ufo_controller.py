@@ -30,7 +30,7 @@ KEYS_BY_AXIS = {
 }
 STICK_KEYS = frozenset(key for pair in KEYS_BY_AXIS.values() for key in pair) | {"v"}
 TURN_KEYS = {"q": "a", "e": "d"}
-ACTION_KEYS = frozenset("gtlm") | TURN_KEYS.keys()
+ACTION_KEYS = frozenset("gtlmy") | TURN_KEYS.keys()
 INTERVAL = 0.05  # GL stick cadence of the reference controller.
 COMMAND_FRAMES = 20
 INPUT_TIMEOUT = 0.3
@@ -93,6 +93,7 @@ class BenchCommands:
         self.turn_times = turn_times or {}
         self.turn_key = None
         self.turn_until = 0.0
+        self.descent_latched = False
 
     def sticks_for(self, keys):
         descent = "v" in keys
@@ -118,6 +119,15 @@ class BenchCommands:
     def frame(self, keys, actions, *, now=None):
         """Return the axes, flag and any status from this operator sample."""
         actions = actions - {"m"}
+        if "y" in actions and not self.descent_latched:
+            self.descent_latched = True
+            self.turn_key = None
+            self.remaining = 0
+            self.flag = 0
+            self.sticks = (CENTER, CENTER, min(self.sticks[2], CENTER), CENTER)
+            return self.sticks_for({"v"}), 0, "Y descent locked on. Press Space once fully down and still."
+        if self.descent_latched:
+            return self.sticks_for({"v"}), 0, ""
         landing_disabled = "l" in actions
         status = "L is disabled. This controller has no verified landing command." if landing_disabled else ""
         if self.remaining:
@@ -339,7 +349,12 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
             # precedence over stick motion, which takes precedence over idle.
             rank = 2 if flag else int(axes != CENTERED)
             if latest_log is None or rank >= latest_log[0]:
-                descent = " V descent" if "v" in keys and axes[2] < CENTER else ""
+                descent = ""
+                if axes[2] < CENTER:
+                    if commands.descent_latched:
+                        descent = " Y descent"
+                    elif "v" in keys:
+                        descent = " V descent"
                 latest_log = (rank, f"{label}{descent}  {packet.hex(' ')}")
             if now >= next_log:
                 updates.put(("packet", latest_log[1]))
@@ -398,6 +413,8 @@ def run_window(*, live, video, turn_times=None):
     ttk.Label(panel, text="G calibrate   T takeoff request   L disabled   Space/Esc cutoff").pack(anchor="w")
     ttk.Label(panel, text="Hold V for manual descent. Once fully down and still, keep V held and press Space.",
               wraplength=650).pack(anchor="w", pady=(4, 0))
+    ttk.Label(panel, text="Tap Y to keep descending after you release it. Once fully down and still, press Space.",
+              wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="Q/E replay measured left/right turns. Hold A/D and release to measure.",
               wraplength=650).pack(anchor="w")
     ttk.Label(panel, textvariable=turn_readout).pack(anchor="w")

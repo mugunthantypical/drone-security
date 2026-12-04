@@ -30,6 +30,7 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | M while holding ↑ | Mark the first visible slowdown for the forward-hold timer |
 | ← / → | Roll left to 97 / right to 156 |
 | Hold V | Request downward throttle to 82 with pitch, roll and yaw centered |
+| Y | Keep the same manual descent active after the key is released |
 | G | Request gyro correction on the ground |
 | T | Ground startup only. Request takeoff after the gyro sequence finishes |
 | L | Disabled. Displays a status message |
@@ -63,7 +64,11 @@ The operator reported that the timed-turn test felt good. No angle error was rec
 
 ### Motor cutoff after a manual descent
 
-Wait until you can see the drone fully resting on the floor and settled. Keep **V** held and press **Space** to send the motor cutoff and end the session. **Esc** also requests immediate cutoff. The operator confirmed that **Space** stopped the motors cleanly while **V** was held after touchdown.
+For a hold-to-descend input, hold **V**. For continuous manual descent after the ground startup sequence, tap **Y** once. The window indicates that descent is latched. Downward throttle ramps to 82 and pitch, roll and yaw stay centered, even if another movement key is pressed. Releasing **Y** leaves descent active. The controller has no touchdown sensor reading, altitude target or descent timer.
+
+Keep the aircraft in view. For routine cutoff, wait until you can see it fully resting on the floor and settled, then press **Space** to cut motor power and end the session. When using **V**, keep **V** held through cutoff. **Esc** also requests immediate cutoff in an emergency. Loss of window focus or of the control link still ends the session. Starting a new session clears the descent latch.
+
+The operator confirmed a clean motor stop using held **V** and **Space** after touchdown. The new **Y** sequence awaits physical verification.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 

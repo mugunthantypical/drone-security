@@ -65,6 +65,8 @@ Updated standalone steering to 78–174 for A/D yaw and 82 for V descent. Added 
 
 The operator reported that the timed-turn test felt good and that backward flight responded well. Forward pitch at 156 felt weak. Raised the forward target to 168, reached in ten 50 ms frames from neutral. The new forward response awaits a flight check. No per-direction angular error was measured.
 
+The operator deferred the tape-measure trials and requested single-key manual descent. Added a displayed **Y** latch for the same downward input as held **V**, with **Space** ending the session after the operator observes the aircraft settled on the floor. The **Y** sequence awaits physical verification.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

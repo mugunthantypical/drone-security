@@ -59,10 +59,14 @@ The operator repeated the test and saw **TX pitch** start at 128, reach 168, and
 
 ## Forward-distance trials
 
-Record one row per **↑** hold, starting from a settled hover at a similar height and charge. Take the start and end readings directly below the same point on the aircraft at keypress and release. The optional **M** mark is the time when the operator first noticed a slowdown. Leave that cell blank for an unmarked trial. Forward distance is the end tape reading minus the start reading. All measurements below are pending. [Tape setup and timing instructions](ky-ufo.md#measuring-forward-distance)
+The operator deferred the tape measurements. When testing resumes, record one row per **↑** hold, starting from a settled hover at a similar height and charge. Take the start and end readings directly below the same point on the aircraft at keypress and release. The optional **M** mark is the time when the operator first noticed a slowdown. Leave that cell blank for an unmarked trial. Forward distance is the end tape reading minus the start reading. [Tape setup and timing instructions](ky-ufo.md#measuring-forward-distance)
 
 | Trial | Battery condition | Time to slowdown mark (s) | Full ↑ hold (s) | Start (cm) | End (cm) | Forward distance (cm) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 1 | | | | | | |
 | 2 | | | | | | |
 | 3 | | | | | | |
+
+## Latched manual descent
+
+The operator requested a descent that continues after releasing the key. Tapping **Y** latches the same downward input as held **V** and overrides other motion. The window displays the active latch. Once the aircraft is visibly settled on the floor, **Space** requests motor cutoff and ends the session. The operator judges touchdown. The controller uses neither a preset height nor a timer for this descent. A fresh session begins with the latch cleared. The earlier held-**V** cutoff was physically verified. The **Y** sequence still needs an aircraft check. [Descent and cutoff controls](ky-ufo.md#motor-cutoff-after-a-manual-descent)

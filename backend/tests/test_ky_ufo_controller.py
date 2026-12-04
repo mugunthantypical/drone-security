@@ -86,6 +86,30 @@ def test_v_descends_faster_than_s_without_changing_s():
     assert s_flag == v_flag == 0
 
 
+def test_y_keeps_same_descent_as_v_and_overrides_other_motion_until_session_ends():
+    latched = controller.BenchCommands()
+    manual = controller.BenchCommands()
+    for tick in range(14):
+        actions = {"y"} if tick in (0, 6) else {"q", "t"} if tick == 9 else set()
+        axes, flag, _ = latched.frame({"up", "w", "d"}, actions)
+        assert (axes, flag) == manual.frame({"v"}, set())[:2]
+    assert latched.descent_latched
+    assert controller.BenchCommands().frame(set(), set())[:2] == (CENTERED, 0)
+
+
+def test_y_cancels_a_timed_turn_and_a_takeoff_sequence():
+    state = controller.BenchCommands({"e": 1.5})
+    state.calibration_sent = True
+    assert state.frame(set(), {"t"})[1] == ONE_KEY_ACTION
+    assert state.frame(set(), {"y"})[:2] == ((128, 128, 124, 128), 0)
+    assert state.remaining == 0 and state.flag == 0
+    state = controller.BenchCommands({"e": 1.5})
+    state.takeoff_requested = True
+    assert state.frame(set(), {"e"}, now=0.0)[0] == (128, 128, 128, 132)
+    assert state.frame(set(), {"y"}, now=0.05)[:2] == ((128, 128, 124, 128), 0)
+    assert state.turn_key is None
+
+
 def test_l_never_sends_one_key_action_even_with_v_held():
     state = controller.BenchCommands()
     assert state.frame({"v"}, {"l"})[1] == 0
@@ -150,24 +174,31 @@ def test_native_gateway_is_detected_without_using_classic_control(monkeypatch):
         controller.verified_route()
 
 
-@pytest.mark.parametrize("held_descent", [False, True])
-def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(monkeypatch, held_descent):
+@pytest.mark.parametrize("descent", [None, "v", "y"])
+def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(monkeypatch, descent):
     sent = []
     stop = Event()
     cutoff_requested = Event()
     updates = SimpleQueue()
     now = 0.0
+    tapped_y = False
 
     def wait(duration):
         nonlocal now
         now += duration
         if now >= 1.1:
-            if held_descent:
+            if descent:
                 cutoff_requested.set()
             stop.set()
 
     def read(_):
-        if held_descent:
+        nonlocal tapped_y
+        if descent == "y":
+            if now >= 0.2 and not tapped_y:
+                tapped_y = True
+                return set(), {"y"}
+            return set(), set()
+        if descent == "v":
             return ({"v"} if now >= 0.2 else set()), set()
         return ({"w"} if 0.2 <= now < 0.35 else set()), set()
 
@@ -189,7 +220,7 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
     assert len(sticks) == 22
     assert all(b[0] - a[0] == pytest.approx(0.05) for a, b in zip(sticks, sticks[1:]))
     assert sticks[0][1] == control_packet()
-    if held_descent:
+    if descent:
         # Stop while V is down, without publishing another ordinary stick frame.
         assert sticks[-1][1] == control_packet((128, 128, 82, 128))
         assert all(packet[5] <= 128 for _, packet in sticks)
@@ -202,7 +233,8 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
         events.append(updates.get())
     logs = [message for kind, message in events if kind == "packet"]
     assert len(logs) == 2
-    assert ("V descent  03 66 14 80 80 52 80" if held_descent else "80 80 8c 80") in logs[1]
+    expect = f"{descent.upper()} descent  03 66 14 80 80 52 80" if descent else "80 80 8c 80"
+    assert expect in logs[1]
 
 
 def test_forward_pitch_stays_at_target_for_sustained_hold_until_release():
