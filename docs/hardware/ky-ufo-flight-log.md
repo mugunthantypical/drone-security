@@ -46,3 +46,9 @@ The operator judged 1,750 ms a good starting estimate at full charge and reporte
 The operator reported that the subsequent timed-turn test felt good. No separate left or right angle errors were measured. During directional testing, forward movement with **↑** felt weak and backward movement with **↓** was satisfactory. Increased forward pitch from 156 to 168 at the existing four-unit ramp. Backward pitch targets 97, and roll spans 97–156. The aircraft's forward response at 168 still needs a flight check.
 
 Repeat left and right turns from the same heading at a steady hover. Record short, about 90°, or too far for each replay. For a refined timing estimate, collect independent A and D holds that each reached about 90°, group them by battery condition, then average each direction separately. The laptop has no battery or heading telemetry for this aircraft, so it cannot compensate automatically as charge falls.
+
+## December 5, 2026 · Sustained forward input
+
+The operator reported good initial forward speed at the new **↑** setting. While still holding the key, the aircraft then seemed to resist forward movement. After release, it appeared to adjust itself.
+
+An offline 201-frame replay reached pitch 168 on frame ten and held it until key release, which sent neutral 128. Added a **TX pitch** readout showing the last pitch value the laptop sent successfully. This exposes the input without increasing pitch or changing the flight controls. The aircraft's response during the reported slowdown and whether it received every frame remain unverified.

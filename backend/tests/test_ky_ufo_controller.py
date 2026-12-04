@@ -203,3 +203,11 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
     logs = [message for kind, message in events if kind == "packet"]
     assert len(logs) == 2
     assert ("V descent  03 66 14 80 80 52 80" if held_descent else "80 80 8c 80") in logs[1]
+
+
+def test_forward_pitch_stays_at_target_for_sustained_hold_until_release():
+    state = controller.BenchCommands()
+    samples = [state.frame({"up"}, set(), now=tick * 0.05) for tick in range(201)]
+    assert samples[0][:2] == ((128, 132, 128, 128), 0)
+    assert all(axes == (128, 168, 128, 128) and flag == 0 for axes, flag, _ in samples[9:])
+    assert state.frame(set(), set(), now=10.05)[:2] == (CENTERED, 0)

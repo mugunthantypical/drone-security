@@ -256,6 +256,7 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
     label = "TX" if live else "Preview"
     end_message = "Controls ended."
     reported_flag = 0
+    reported_pitch = None
     resources = ExitStack()
     try:
         if live:
@@ -283,6 +284,9 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
             movement_requested |= axes != CENTERED or flag == ONE_KEY_ACTION
             if link is not None:
                 link.transmit(packet)
+            if axes[1] != reported_pitch:
+                reported_pitch = axes[1]
+                updates.put(("pitch", f"{label} pitch {reported_pitch}"))
             commands.sent()
             manual_yaw = next(iter(keys)) if keys in ({"a"}, {"d"}) and axes[3] != CENTER and not flag else None
             if measured_turn is not None and manual_yaw != measured_turn[0]:
@@ -355,6 +359,7 @@ def run_window(*, live, video, turn_times=None):
     packet = tk.StringVar()
     last_command = tk.StringVar()
     turn_readout = tk.StringVar()
+    pitch_readout = tk.StringVar()
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, text="G calibrate   T takeoff request   L disabled   Space/Esc cutoff").pack(anchor="w")
@@ -363,6 +368,7 @@ def run_window(*, live, video, turn_times=None):
     ttk.Label(panel, text="Q/E replay measured left/right turns. Hold A/D and release to measure.",
               wraplength=650).pack(anchor="w")
     ttk.Label(panel, textvariable=turn_readout).pack(anchor="w")
+    ttk.Label(panel, textvariable=pitch_readout).pack(anchor="w")
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)
@@ -391,6 +397,7 @@ def run_window(*, live, video, turn_times=None):
         packet.set("")
         last_command.set("")
         turn_readout.set("")
+        pitch_readout.set("")
         status.set("Connecting to the drone…" if live else "Starting keyboard preview…")
         start_button.configure(state="disabled")
         root.focus_set()
@@ -437,9 +444,13 @@ def run_window(*, live, video, turn_times=None):
             elif kind == "turn":
                 turn_readout.set(message)
                 print(message, flush=True)
+            elif kind == "pitch":
+                pitch_readout.set(message)
             else:
                 status.set(message)
                 print(message, flush=True)
+                if kind == "ended":
+                    pitch_readout.set("")
         if worker is not None and not worker.is_alive() and not closing:
             worker = None
             start_button.configure(state="normal")
