@@ -57,6 +57,8 @@ The operator later reported a sudden climb, forward movement and a crash after p
 
 Recorded two distinct rises during manual descent. The first occurred near the floor with V still held. The operator identifies a downward sensor and attributes the first rise to it. The second began on release after the aircraft had descended fully. Keeping V held and pressing Space once the aircraft is visibly settled addresses the second rise by ending the session before the throttle returns to neutral. The grounded cutoff sequence remains unverified on the aircraft.
 
+Recorded a trial in which the aircraft stayed on the floor after V was released and Space stopped the three lightly spinning rotors. The marked fourth rotor stayed still at idle. Its startup response and cause remain unverified.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

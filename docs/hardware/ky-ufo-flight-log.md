@@ -22,4 +22,8 @@ This log covers the original KY UFO, `FLOW-UFO-303570`, using the standalone Win
 
 ## Next landing evidence
 
+**Latest touchdown test, December 5, 2026.** The operator reported a shorter rise near the floor. After the aircraft was fully down, they released **V**. Three rotors spun lightly, the X-marked rotor at the top right of the supplied photo stayed still, and the aircraft stayed on the floor. **Space** stopped the three spinning rotors. This confirms the cutoff after release in this trial. It leaves the held-V cutoff sequence untested on the aircraft.
+
+The stopped rotor was observed at low throttle on the floor. Its cause is open. With power off and the battery disconnected, check that the marked propeller clears its guard and turns freely compared with the other three. Resolve any binding or damage and verify that all four motors respond before another takeoff.
+
 Keep the aircraft powered off and inspect it for crash damage before any further flight. For the next comparison, establish how the stock KY UFO app requests a landing independently of the laptop controller. Record the selected app control and its transmitted packets separately from any observed touchdown and motor stop. [GL control format and shared action](https://github.com/marshallrichards/turbodrone/blob/2c09cf864e7c26d2f5e674a11d3d87cc308c3a83/docs/research/cooingdv.md#gl--extended-flight-packet)
