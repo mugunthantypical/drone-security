@@ -1,5 +1,6 @@
 .drone-operations {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   color: var(--ink, #0a0a0a);
 }

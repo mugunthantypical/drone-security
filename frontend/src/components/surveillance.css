@@ -224,6 +224,8 @@
   grid-template-rows: auto 1fr auto;
   gap: .7rem;
   aspect-ratio: 16 / 9;
+  width: 100%;
+  min-width: 0;
   min-height: 225px;
   padding: calc(var(--watch-bracket) + 2px) calc(var(--watch-bracket) + 28px);
   background: #0a0a0a;
