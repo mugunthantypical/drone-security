@@ -33,7 +33,7 @@ ACTION_KEYS = frozenset("gtl")
 INTERVAL = 0.05  # GL stick cadence of the reference controller.
 COMMAND_FRAMES = 20
 INPUT_TIMEOUT = 0.3
-BENCH_TRAVEL = 25
+PITCH_ROLL_TRAVEL = 40
 THROTTLE_YAW_TRAVEL = 50
 
 
@@ -90,7 +90,7 @@ class BenchCommands:
     def sticks_for(self, keys):
         if "v" in keys:
             keys = {"s"}
-        roll, pitch, _, _ = stick_axes(KEYS_BY_AXIS, keys, BENCH_TRAVEL)
+        roll, pitch, _, _ = stick_axes(KEYS_BY_AXIS, keys, PITCH_ROLL_TRAVEL)
         _, _, throttle, yaw = stick_axes(KEYS_BY_AXIS, keys, THROTTLE_YAW_TRAVEL)
         target = (roll, pitch, throttle, yaw)
         axes = []
@@ -267,9 +267,10 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
             # precedence over stick motion, which takes precedence over idle.
             rank = 2 if flag else int(axes != CENTERED)
             if latest_log is None or rank >= latest_log[0]:
-                latest_log = (rank, packet)
+                descent = " V descent" if "v" in keys and axes[2] < CENTER else ""
+                latest_log = (rank, f"{label}{descent}  {packet.hex(' ')}")
             if now >= next_log:
-                updates.put(("packet", f"{label}  {latest_log[1].hex(' ')}"))
+                updates.put(("packet", latest_log[1]))
                 next_log = now + 1
                 latest_log = None
 

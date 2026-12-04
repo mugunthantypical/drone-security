@@ -60,8 +60,8 @@ def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
     state = controller.BenchCommands()
     axes = [state.frame({"w", "d", "up", "right"}, set())[0] for _ in range(10)]
     assert axes[0] == (132, 132, 132, 132)
-    assert axes[4] == (146, 146, 148, 148)
-    assert axes[-1] == (146, 146, 164, 164)
+    assert axes[4] == (148, 148, 148, 148)
+    assert axes[-1] == (156, 156, 164, 164)
     assert state.frame({"s", "a"}, set())[0] == CENTERED
     assert state.frame({"s", "a"}, set())[0] == (128, 128, 124, 124)
     assert state.frame(set(), set())[0] == CENTERED
@@ -73,6 +73,24 @@ def test_vertical_descent_centers_all_other_axes_and_ends_on_release():
     axes = [state.frame({"v", "w", "right", "a"}, set())[0] for _ in range(10)]
     assert axes == [(128, 128, throttle, 128) for throttle in (124, 120, 116, 112, 108, 104, 100, 96, 92, 89)]
     assert state.frame(set(), set())[0] == CENTERED
+
+
+def test_v_and_s_alone_transmit_identical_descent_frames():
+    s_state = controller.BenchCommands()
+    v_state = controller.BenchCommands()
+    for _ in range(10):
+        s_axes, s_flag, _ = s_state.frame({"s"}, set())
+        v_axes, v_flag, _ = v_state.frame({"v"}, set())
+        assert control_packet(s_axes, s_flag) == control_packet(v_axes, v_flag)
+
+
+def test_arrow_keys_reach_wider_range_with_throttle_and_yaw_centered():
+    for key, target in (("up", (128, 156, 128, 128)), ("down", (128, 97, 128, 128)),
+                        ("left", (97, 128, 128, 128)), ("right", (156, 128, 128, 128))):
+        state = controller.BenchCommands()
+        for _ in range(8):
+            axes, flag, _ = state.frame({key}, set())
+        assert axes == target and flag == 0
 
 
 def test_left_stick_reaches_wider_range_with_other_axes_centered():

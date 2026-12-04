@@ -47,7 +47,9 @@ The operator confirmed a motor response from the standalone KY UFO keyboard cont
 
 After the operator reported abrupt KY UFO stick response, added a short input ramp and a hold-to-descend key that centers pitch, roll and yaw. Packet tests cover the ramp, reversal, release and descent axis values.
 
-On December 5, a USB trace of the KY UFO iPhone app showed throttle and yaw reaching 0 and 255 with neutral at 128. Pitch and roll stayed centered, and the GL flags stayed at `00 02`. The standalone laptop controller now uses 89–164 for throttle and yaw, including the descent key. The physical response at this range is unverified.
+On December 5, a USB trace of the KY UFO iPhone app showed throttle and yaw reaching 0 and 255 with neutral at 128. Pitch and roll stayed centered during the isolated left-stick samples, and the GL flags stayed at `00 02`. The standalone laptop controller now uses 89–164 for throttle and yaw, including the descent key. The operator confirmed that W climbs and S descends. The response to V and to A/D at this range remains unconfirmed.
+
+The operator reported weak arrow-key movement at 109–146. Increased the standalone controller's pitch and roll range to 97–156. The existing ramp reaches the new arrow limits within eight frames. Physical response at the new arrow range is unverified.
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
