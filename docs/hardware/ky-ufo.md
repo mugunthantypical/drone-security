@@ -44,6 +44,8 @@ Held inputs move up to four stick units per 50 ms frame. From center, **↑** re
 
 Click **Start camera**, then select **YOLO people**. The same checkbox works with the embedded camera preview during a control session. It starts off. The live picture stays visible and a second pane shows sampled images with a box around each detected person. Both views use the same drone stream. Detection runs locally on the laptop, independently of the keyboard controls.
 
+If the picture appears sideways, click **Rotate view**. Each click turns the standalone live picture and the YOLO sample by another 90° clockwise. Both panes use the new orientation as their next frames arrive. The keyboard stays available for flight input. The default is 90° clockwise, selected from the operator's screenshot. To change the startup orientation, set `ky_ufo_camera.rotation_degrees` in the [camera settings](../../config/settings.yaml).
+
 The detector uses the Tapo camera's YOLO model and detection settings. This laptop already has the configured weights at `backend/yolo11n.pt`. On another laptop, make the configured weights available locally and use this command from the repository root to install the optional detector dependencies.
 
 ```powershell

@@ -9,6 +9,36 @@ from scripts import ky_ufo_controller as controller
 from scripts.ky_ufo_gl import CENTERED, GYRO_CORRECTION, ONE_KEY_ACTION, control_packet, stick_axes
 
 
+def test_camera_rotation_updates_live_and_yolo_frames_together(monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    raw = np.repeat(np.arange(6, dtype=np.uint8).reshape(2, 3, 1), 3, axis=2)
+    stop = Event()
+    displayed, sampled, resets = [], [], []
+    people = SimpleNamespace(submit=sampled.append, reset=lambda: resets.append(len(sampled)))
+    preview = controller.CameraPreview(people, rotation_degrees=90)
+
+    def read_frame():
+        if preview.frame is not None:
+            displayed.append(cv2.imdecode(np.frombuffer(preview.frame, dtype=np.uint8), cv2.IMREAD_COLOR))
+        if len(displayed) == 4:
+            stop.set()
+            return None
+        preview.rotation_degrees = (90 + 90 * len(displayed)) % 360
+        return raw
+
+    source = SimpleNamespace(open=lambda: True, read_frame=read_frame, close=lambda: None, message="")
+    monkeypatch.setattr(controller, "KyUfoCameraSource", lambda **_: source)
+    preview.run(stop, SimpleQueue())
+
+    assert len(sampled) == len(displayed) == 4
+    for turns_clockwise, (live, sample) in enumerate(zip(displayed, sampled), start=1):
+        expected = np.rot90(raw, -turns_clockwise)
+        assert np.array_equal(sample, expected)
+        assert np.array_equal(live, expected)
+    assert resets[:3] == [1, 2, 3]
+
+
 @pytest.mark.parametrize(("key", "expected"), [
     ("w", (128, 128, 146, 128)), ("s", (128, 128, 109, 128)),
     ("a", (128, 128, 128, 109)), ("d", (128, 128, 128, 146)),

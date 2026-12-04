@@ -69,6 +69,8 @@ The operator deferred the tape-measure trials and requested single-key manual de
 
 Added **Start camera** and **Stop camera** to the standalone KY UFO window so operators can use the camera with motor controls inactive. The optional **YOLO people** checkbox uses the Tapo detector on the newest frame and displays boxes alongside the live video. Verified both panes on the live camera and confirmed that stopping returned the stream to the browser. The model detected three people in a sample image. [YOLO preview setup](hardware/ky-ufo.md#showing-people-in-the-camera-preview)
 
+Added **Rotate view** to turn the standalone live and YOLO pictures together in quarter turns. The operator's sideways-camera screenshot informed the 90° clockwise default in `ky_ufo_camera.rotation_degrees`. Confirmed the default on both panes using the live camera and checked all four orientations in the controller tests.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

@@ -39,6 +39,7 @@ FORWARD_PITCH_LIMIT = 168
 THROTTLE_TRAVEL = 50
 YAW_TRAVEL = 65
 DESCENT_TRAVEL = 60
+CAMERA_ORIENTATIONS = {0: "Original", 90: "90° clockwise", 180: "180°", 270: "90° counterclockwise"}
 
 
 def verified_route():
@@ -243,9 +244,10 @@ def pause_viewer(stop, updates):
 
 
 class CameraPreview:
-    def __init__(self, people=None):
+    def __init__(self, people=None, *, rotation_degrees=0):
         self.frame = None
         self.people = people
+        self.rotation_degrees = rotation_degrees
 
     def run(self, stop, updates, *, external_keepalive=True):
         try:
@@ -254,6 +256,8 @@ class CameraPreview:
             updates.put(("camera", "OpenCV is required for the RTSP preview."))
             return
 
+        rotation_codes = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
+        previous_rotation = self.rotation_degrees
         source = KyUfoCameraSource(external_keepalive=external_keepalive)
         try:
             while not stop.is_set():
@@ -262,16 +266,23 @@ class CameraPreview:
                         frame = source.read_frame()
                         if frame is None:
                             break
+                        rotation = self.rotation_degrees
+                        if rotation != previous_rotation:
+                            if self.people is not None:
+                                self.people.reset()
+                            previous_rotation = rotation
+                        if rotation:
+                            frame = cv2.rotate(frame, rotation_codes[rotation])
                         height, width = frame.shape[:2]
                         scale = min(640 / width, 360 / height, 1)
                         if scale < 1:
                             frame = cv2.resize(frame, (max(1, int(width * scale)), max(1, int(height * scale))),
                                                interpolation=cv2.INTER_AREA)
-                        if self.people is not None:
-                            self.people.submit(frame)
                         ok, ppm = cv2.imencode(".ppm", frame)
                         if ok:
                             self.frame = ppm.tobytes()
+                        if self.people is not None:
+                            self.people.submit(frame)
                 self.frame = None
                 if self.people is not None:
                     self.people.reset()
@@ -441,7 +452,7 @@ def run_window(*, live, video, turn_times=None):
     ttk.Label(panel, textvariable=forward_readout).pack(anchor="w")
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
-    people = None
+    people = preview = None
     video_panel = ttk.Frame(panel)
     picture = ttk.Label(video_panel)
     people_panel = ttk.Frame(video_panel)
@@ -450,9 +461,15 @@ def run_window(*, live, video, turn_times=None):
     people_picture = ttk.Label(people_panel)
     people_picture.pack(anchor="w")
     if video:
+        from dronesec.config import load_yaml
         from scripts.ky_ufo_people import build_people_preview
 
-        people = build_people_preview()
+        settings = load_yaml("settings.yaml")
+        rotation = settings.get("ky_ufo_camera", {}).get("rotation_degrees", 0)
+        if rotation not in tuple(CAMERA_ORIENTATIONS):
+            rotation = 0
+        people = build_people_preview(settings)
+        preview = CameraPreview(people, rotation_degrees=rotation)
         yolo_enabled = tk.BooleanVar(value=False)
 
         def toggle_people():
@@ -463,11 +480,19 @@ def run_window(*, live, video, turn_times=None):
             else:
                 people_panel.pack_forget()
 
-        ttk.Checkbutton(panel, text="YOLO people", variable=yolo_enabled,
-                        command=toggle_people, takefocus=False).pack(anchor="w", pady=(6, 0))
+        def rotate_view():
+            preview.rotation_degrees = (preview.rotation_degrees + 90) % 360
+            rotate_button.configure(text=f"Rotate view · {CAMERA_ORIENTATIONS[preview.rotation_degrees]}")
+
+        camera_options = ttk.Frame(panel)
+        camera_options.pack(anchor="w", pady=(6, 0))
+        rotate_button = ttk.Button(camera_options, text=f"Rotate view · {CAMERA_ORIENTATIONS[rotation]}",
+                                   command=rotate_view, takefocus=False)
+        rotate_button.pack(side="left", padx=(0, 12))
+        ttk.Checkbutton(camera_options, text="YOLO people", variable=yolo_enabled,
+                        command=toggle_people, takefocus=False).pack(side="left")
         video_panel.pack(anchor="w", pady=(8, 0))
         picture.pack(side="left", anchor="n")
-    preview = CameraPreview(people) if video else None
     operator, stop, cutoff = OperatorInput(), threading.Event(), threading.Event()
     updates = SimpleQueue()
     worker = None

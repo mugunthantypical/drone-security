@@ -121,6 +121,9 @@ camera_detection:
   match_iou: 0.35               # minimum overlap with the preceding box
   device: cpu
 
+ky_ufo_camera:
+  rotation_degrees: 90  # Clockwise rotation before native preview and detection.
+
 ky_ufo_yolo:
   sample_s: 0.5  # Minimum interval between sampled frames.
   stale_s: 1.5   # Hide boxes when their sampled frame gets too old.

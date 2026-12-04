@@ -99,10 +99,7 @@ class PeoplePreview:
                     self._result = (captured, sample, count)
 
 
-def build_people_preview():
-    from dronesec.config import load_yaml
-
-    settings = load_yaml("settings.yaml")
+def build_people_preview(settings):
     config = settings.get("ky_ufo_yolo", {})
     return PeoplePreview(lambda: _build_sampler(settings), sample_s=config.get("sample_s", 0.5),
                          stale_s=config.get("stale_s", 1.5))
