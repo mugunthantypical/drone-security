@@ -19,7 +19,9 @@ Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other
 .\backend\.venv\Scripts\python.exe backend/scripts/ky_ufo_controller.py
 ```
 
-The first command checks the adapter, the Windows route and the GL 101 heartbeat. The second opens a keyboard preview with no drone traffic. For a powered bench test with the propellers removed, start the script with `--live`, then click **Enable bench controls**. The iPhone app and handheld radio should be off for this check. The controller takes over the existing RTSP feed while the browser viewer pauses, then returns the feed when the session ends. Add `--no-video` to isolate the control link.
+The first command checks the adapter, the Windows route and the GL 101 heartbeat. The second opens the standalone window. Click **Start camera** to view the drone with motor controls inactive. The browser viewer pauses while the standalone window uses its stream. **Stop camera** releases the stream back to the browser.
+
+For a powered bench test with the propellers removed, launch the script with `--live`. Close the iPhone app and switch off the handheld radio. If the camera-only view is running, click **Stop camera**, then **Enable bench controls**. The control session has its own embedded preview and releases the stream when it ends. Add `--no-video` to isolate the control link.
 
 | Key | Standalone controller |
 | --- | --- |
@@ -37,6 +39,18 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | Space / Esc | Request motor cutoff and end the session |
 
 Held inputs move up to four stick units per 50 ms frame. From center, **↑** reaches 168 in ten frames. **↓**, **←**, and **→** reach their limits within eight frames, **W/S** within ten, **V** within twelve and **A/D** within thirteen. **A/D** use 65% of the configured yaw travel. **V** uses 60% of the downward throttle travel. Releasing a manually held input centers its axis on the next frame. The controller has no altitude or touchdown feedback. Physical response at the stronger **V** setting still needs verification.
+
+### Showing people in the camera preview
+
+Click **Start camera**, then select **YOLO people**. The same checkbox works with the embedded camera preview during a control session. It starts off. The live picture stays visible and a second pane shows sampled images with a box around each detected person. Both views use the same drone stream. Detection runs locally on the laptop, independently of the keyboard controls.
+
+The detector uses the Tapo camera's YOLO model and detection settings. This laptop already has the configured weights at `backend/yolo11n.pt`. On another laptop, make the configured weights available locally and use this command from the repository root to install the optional detector dependencies.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements-detection.txt
+```
+
+The detector samples the newest frame up to about twice per second. A busy detector skips intervening frames, so the boxed image can update more slowly than the live picture. Detection can increase laptop CPU use and battery drain. The laptop rendered both panes from the live drone camera and returned the stream to the browser on stop. The local model detected three people in a sample image. Flight performance and battery runtime with detection enabled remain unmeasured. [Camera detection settings](../../config/settings.yaml)
 
 ### Measuring forward distance
 

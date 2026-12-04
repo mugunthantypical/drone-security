@@ -222,7 +222,7 @@ def pause_viewer(stop, updates):
             try:
                 viewer_request("pause", token, timeout=2)
             except (OSError, HTTPException, RuntimeError, ValueError):
-                updates.put(("status", "Lost the browser camera lease. Ending the control session."))
+                updates.put(("status", "Lost the browser camera lease. Ending the session."))
                 stop.set()
                 return
 
@@ -243,17 +243,18 @@ def pause_viewer(stop, updates):
 
 
 class CameraPreview:
-    def __init__(self):
+    def __init__(self, people=None):
         self.frame = None
+        self.people = people
 
-    def run(self, stop, updates):
+    def run(self, stop, updates, *, external_keepalive=True):
         try:
             import cv2
         except ImportError:
             updates.put(("camera", "OpenCV is required for the RTSP preview."))
             return
 
-        source = KyUfoCameraSource(external_keepalive=True)
+        source = KyUfoCameraSource(external_keepalive=external_keepalive)
         try:
             while not stop.is_set():
                 if source.open():
@@ -266,15 +267,33 @@ class CameraPreview:
                         if scale < 1:
                             frame = cv2.resize(frame, (max(1, int(width * scale)), max(1, int(height * scale))),
                                                interpolation=cv2.INTER_AREA)
+                        if self.people is not None:
+                            self.people.submit(frame)
                         ok, ppm = cv2.imencode(".ppm", frame)
                         if ok:
                             self.frame = ppm.tobytes()
                 self.frame = None
+                if self.people is not None:
+                    self.people.reset()
                 updates.put(("camera", source.message))
                 stop.wait(1)
         finally:
             self.frame = None
+            if self.people is not None:
+                self.people.reset()
             source.close()
+
+
+def camera_only(preview, stop, updates):
+    try:
+        with pause_viewer(stop, updates):
+            preview.run(stop, updates, external_keepalive=False)
+    except (OSError, HTTPException, ValueError, RuntimeError, TimeoutExpired) as exc:
+        updates.put(("ended", str(exc) or type(exc).__name__))
+    else:
+        updates.put(("ended", "Camera closed."))
+    finally:
+        stop.set()
 
 
 def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=None, end_reason=lambda: "",
@@ -422,14 +441,39 @@ def run_window(*, live, video, turn_times=None):
     ttk.Label(panel, textvariable=forward_readout).pack(anchor="w")
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
-    picture = ttk.Label(panel)
-    preview = CameraPreview() if video else None
+    people = None
+    video_panel = ttk.Frame(panel)
+    picture = ttk.Label(video_panel)
+    people_panel = ttk.Frame(video_panel)
+    people_status = tk.StringVar()
+    ttk.Label(people_panel, textvariable=people_status, wraplength=320).pack(anchor="w")
+    people_picture = ttk.Label(people_panel)
+    people_picture.pack(anchor="w")
     if video:
-        picture.pack(pady=(8, 0))
+        from scripts.ky_ufo_people import build_people_preview
+
+        people = build_people_preview()
+        yolo_enabled = tk.BooleanVar(value=False)
+
+        def toggle_people():
+            enabled = yolo_enabled.get()
+            people.enable(enabled)
+            if enabled:
+                people_panel.pack(side="left", anchor="n", padx=(12, 0))
+            else:
+                people_panel.pack_forget()
+
+        ttk.Checkbutton(panel, text="YOLO people", variable=yolo_enabled,
+                        command=toggle_people, takefocus=False).pack(anchor="w", pady=(6, 0))
+        video_panel.pack(anchor="w", pady=(8, 0))
+        picture.pack(side="left", anchor="n")
+    preview = CameraPreview(people) if video else None
     operator, stop, cutoff = OperatorInput(), threading.Event(), threading.Event()
     updates = SimpleQueue()
     worker = None
+    controlling = False
     image_bytes = None
+    people_bytes = None
     reason = ""
     closing = False
 
@@ -440,10 +484,11 @@ def run_window(*, live, video, turn_times=None):
             stop.set()
 
     def start():
-        nonlocal worker, operator, stop, cutoff, reason
+        nonlocal worker, operator, stop, cutoff, reason, controlling
         if worker is not None and worker.is_alive():
             return
         operator, stop, cutoff = OperatorInput(), threading.Event(), threading.Event()
+        controlling = True
         reason = ""
         packet.set("")
         last_command.set("")
@@ -452,6 +497,8 @@ def run_window(*, live, video, turn_times=None):
         forward_readout.set("Hold ↑ to time forward input. Press M to mark the slowdown.")
         status.set("Connecting to the drone…" if live else "Starting keyboard preview…")
         start_button.configure(state="disabled")
+        if preview is not None:
+            camera_button.configure(state="disabled")
         root.focus_set()
         operator.refresh()
         worker = threading.Thread(target=send_loop, args=(operator, stop, cutoff, updates),
@@ -459,8 +506,25 @@ def run_window(*, live, video, turn_times=None):
                                           "turn_times": turn_times})
         worker.start()
 
+    def toggle_camera():
+        nonlocal worker, stop, controlling
+        if worker is not None:
+            if not controlling:
+                stop.set()
+                status.set("Closing camera…")
+                camera_button.configure(state="disabled")
+            return
+        stop = threading.Event()
+        controlling = False
+        status.set("Camera only.")
+        picture.configure(text="Connecting to the camera…")
+        start_button.configure(state="disabled")
+        camera_button.configure(text="Stop camera")
+        worker = threading.Thread(target=camera_only, args=(preview, stop, updates))
+        worker.start()
+
     def key(event, pressed):
-        if worker is None or stop.is_set():
+        if worker is None or not controlling or stop.is_set():
             return None
         name = event.keysym.lower()
         if pressed and name in {"space", "escape"}:
@@ -473,8 +537,8 @@ def run_window(*, live, video, turn_times=None):
         return None
 
     def update():
-        nonlocal image_bytes, worker
-        if worker is not None and not stop.is_set():
+        nonlocal image_bytes, people_bytes, worker
+        if worker is not None and controlling and not stop.is_set():
             if root.focus_get() is None or root.state() == "iconic":
                 stop_session("Controller window lost focus. Click Enable bench controls to try again." if live else
                              "Preview window lost focus. Click Start keyboard preview to try again.")
@@ -505,13 +569,25 @@ def run_window(*, live, video, turn_times=None):
                 print(message, flush=True)
                 if kind == "ended":
                     pitch_readout.set("")
+                    if not controlling:
+                        picture.configure(text="")
         if worker is not None and not worker.is_alive() and not closing:
             worker = None
             start_button.configure(state="normal")
+            if preview is not None:
+                camera_button.configure(text="Start camera", state="normal")
         if preview is not None and (frame := preview.frame) is not image_bytes:
             image_bytes = frame
             picture.image = tk.PhotoImage(data=frame, format="PPM") if frame else None
             picture.configure(image=picture.image or "", text="")
+        if people is not None:
+            sample, caption = people.read()
+            if caption != people_status.get():
+                people_status.set(caption)
+            if sample is not people_bytes:
+                people_bytes = sample
+                people_picture.image = tk.PhotoImage(data=sample, format="PPM") if sample else None
+                people_picture.configure(image=people_picture.image or "")
         root.after(25, update)
 
     def close():
@@ -519,13 +595,18 @@ def run_window(*, live, video, turn_times=None):
         closing = True
         stop_session("Controller window closed.")
         if worker is not None and worker.is_alive():
-            status.set("Closing the control session…")
+            status.set("Closing the session…")
             root.after(50, close)
         else:
             root.destroy()
 
-    start_button = ttk.Button(panel, text="Enable bench controls" if live else "Start keyboard preview", command=start)
-    start_button.pack(anchor="w", pady=(10, 0))
+    buttons = ttk.Frame(panel)
+    buttons.pack(anchor="w", pady=(10, 0))
+    if preview is not None:
+        camera_button = ttk.Button(buttons, text="Start camera", command=toggle_camera)
+        camera_button.pack(side="left", padx=(0, 8))
+    start_button = ttk.Button(buttons, text="Enable bench controls" if live else "Start keyboard preview", command=start)
+    start_button.pack(side="left")
     root.bind("<KeyPress>", lambda event: key(event, True))
     root.bind("<KeyRelease>", lambda event: key(event, False))
     root.protocol("WM_DELETE_WINDOW", close)
@@ -534,6 +615,8 @@ def run_window(*, live, video, turn_times=None):
         root.mainloop()
     finally:
         stop.set()
+        if people is not None:
+            people.close()
         if worker is not None:
             worker.join()
 
