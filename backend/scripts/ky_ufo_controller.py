@@ -29,12 +29,15 @@ KEYS_BY_AXIS = {
     "yaw": ("a", "d"),
 }
 STICK_KEYS = frozenset(key for pair in KEYS_BY_AXIS.values() for key in pair) | {"v"}
-ACTION_KEYS = frozenset("gtl")
+TURN_KEYS = {"q": "a", "e": "d"}
+ACTION_KEYS = frozenset("gtl") | TURN_KEYS.keys()
 INTERVAL = 0.05  # GL stick cadence of the reference controller.
 COMMAND_FRAMES = 20
 INPUT_TIMEOUT = 0.3
 PITCH_ROLL_TRAVEL = 40
-THROTTLE_YAW_TRAVEL = 50
+THROTTLE_TRAVEL = 50
+YAW_TRAVEL = 65
+DESCENT_TRAVEL = 60
 
 
 def verified_route():
@@ -80,18 +83,23 @@ class OperatorInput:
 
 
 class BenchCommands:
-    def __init__(self):
+    def __init__(self, turn_times=None):
         self.calibration_sent = False
         self.takeoff_requested = False
         self.flag = 0
         self.remaining = 0
         self.sticks = CENTERED
+        self.turn_times = turn_times or {}
+        self.turn_key = None
+        self.turn_until = 0.0
 
     def sticks_for(self, keys):
-        if "v" in keys:
+        descent = "v" in keys
+        if descent:
             keys = {"s"}
         roll, pitch, _, _ = stick_axes(KEYS_BY_AXIS, keys, PITCH_ROLL_TRAVEL)
-        _, _, throttle, yaw = stick_axes(KEYS_BY_AXIS, keys, THROTTLE_YAW_TRAVEL)
+        _, _, throttle, _ = stick_axes(KEYS_BY_AXIS, keys, DESCENT_TRAVEL if descent else THROTTLE_TRAVEL)
+        _, _, _, yaw = stick_axes(KEYS_BY_AXIS, keys, YAW_TRAVEL)
         target = (roll, pitch, throttle, yaw)
         axes = []
         for current, requested in zip(self.sticks, target):
@@ -104,7 +112,7 @@ class BenchCommands:
         self.sticks = tuple(axes)
         return self.sticks
 
-    def frame(self, keys, actions):
+    def frame(self, keys, actions, *, now=None):
         """Return the axes, flag and any status from this operator sample."""
         landing_disabled = "l" in actions
         status = "L is disabled. This controller has no verified landing command." if landing_disabled else ""
@@ -114,8 +122,28 @@ class BenchCommands:
         if self.flag:
             self.flag = 0
             return CENTERED, 0, status  # Separate consecutive one-key sequences.
+        if self.turn_key is not None:
+            if now is None:
+                now = time.monotonic()
+            if not keys and now < self.turn_until:
+                return self.sticks_for({self.turn_key}), 0, status
+            self.turn_key = None
+            self.sticks = CENTERED
+            return self.sticks_for(keys), 0, "Turn ended. Manual control available."
         if actions and not keys and not landing_disabled:
-            if actions == {"g"} and not self.takeoff_requested:
+            if actions in ({"q"}, {"e"}):
+                action = next(iter(actions))
+                duration = self.turn_times.get(action)
+                if duration is None:
+                    status = "Quarter-turn timing is unset. Measure a 90-degree A or D hold first."
+                elif not self.takeoff_requested:
+                    status = "Timed turns are available after the takeoff request."
+                else:
+                    self.turn_key = TURN_KEYS[action]
+                    self.turn_until = (time.monotonic() if now is None else now) + duration
+                    self.sticks = CENTERED
+                    return self.sticks_for({self.turn_key}), 0, "Timed turn active. Any direction key cancels it."
+            elif actions == {"g"} and not self.takeoff_requested:
                 self.calibration_sent = False
                 self.flag = GYRO_CORRECTION
                 status = "Sending GL gyro correction."
@@ -211,13 +239,15 @@ class CameraPreview:
             source.close()
 
 
-def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=None, end_reason=lambda: ""):
+def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=None, end_reason=lambda: "",
+              turn_times=None):
     """Own the UDP socket and transmit current input at the GL cadence."""
     link = None
     camera = None
     armed = False
     movement_requested = False
-    commands = BenchCommands()
+    commands = BenchCommands(turn_times)
+    measured_turn = None
     latest_log = None
     next_log = next_frame = time.monotonic()
     label = "TX" if live else "Preview"
@@ -243,7 +273,7 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
         while not stop.is_set():
             now = time.monotonic()
             keys, actions = operator.read(now)
-            axes, flag, status = commands.frame(keys, actions)
+            axes, flag, status = commands.frame(keys, actions, now=now)
             if status:
                 updates.put(("status", status))
             packet = control_packet(axes, flag)
@@ -251,6 +281,13 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
             if link is not None:
                 link.transmit(packet)
             commands.sent()
+            manual_yaw = next(iter(keys)) if keys in ({"a"}, {"d"}) and axes[3] != CENTER and not flag else None
+            if measured_turn is not None and manual_yaw != measured_turn[0]:
+                key, start = measured_turn
+                updates.put(("turn", f"Last {key.upper()} hold: {max(1, round((now - start) * 1000))} ms"))
+                measured_turn = None
+            if manual_yaw is not None and measured_turn is None:
+                measured_turn = (manual_yaw, now)
             if flag != reported_flag:
                 reported_flag = flag
                 if flag:
@@ -302,7 +339,7 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
         updates.put(("ended", end_message))
 
 
-def run_window(*, live, video):
+def run_window(*, live, video, turn_times=None):
     import tkinter as tk
     from tkinter import ttk
 
@@ -314,11 +351,15 @@ def run_window(*, live, video):
     status = tk.StringVar(value="Ready for a propeller-free bench check." if live else "Ready for preview.")
     packet = tk.StringVar()
     last_command = tk.StringVar()
+    turn_readout = tk.StringVar()
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, text="G calibrate   T takeoff request   L disabled   Space/Esc cutoff").pack(anchor="w")
     ttk.Label(panel, text="Hold V for manual descent. Once fully down and still, keep V held and press Space.",
               wraplength=650).pack(anchor="w", pady=(4, 0))
+    ttk.Label(panel, text="Q/E replay measured left/right turns. Hold A/D and release to measure.",
+              wraplength=650).pack(anchor="w")
+    ttk.Label(panel, textvariable=turn_readout).pack(anchor="w")
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)
@@ -346,12 +387,14 @@ def run_window(*, live, video):
         reason = ""
         packet.set("")
         last_command.set("")
+        turn_readout.set("")
         status.set("Connecting to the drone…" if live else "Starting keyboard preview…")
         start_button.configure(state="disabled")
         root.focus_set()
         operator.refresh()
         worker = threading.Thread(target=send_loop, args=(operator, stop, cutoff, updates),
-                                  kwargs={"live": live, "preview": preview, "end_reason": lambda: reason})
+                                  kwargs={"live": live, "preview": preview, "end_reason": lambda: reason,
+                                          "turn_times": turn_times})
         worker.start()
 
     def key(event, pressed):
@@ -388,6 +431,9 @@ def run_window(*, live, video):
                 print(message, flush=True)
             elif kind == "camera":
                 picture.configure(text=message)
+            elif kind == "turn":
+                turn_readout.set(message)
+                print(message, flush=True)
             else:
                 status.set(message)
                 print(message, flush=True)
@@ -430,6 +476,8 @@ def main(argv=None):
     mode.add_argument("--check", action="store_true", help="verify the adapter and GL heartbeat only")
     mode.add_argument("--live", action="store_true", help="enable the option to start a propeller-free bench session")
     parser.add_argument("--no-video", action="store_true", help="use the live controls without opening RTSP")
+    parser.add_argument("--left-turn-ms", type=int, help="measured A hold in milliseconds for Q")
+    parser.add_argument("--right-turn-ms", type=int, help="measured D hold in milliseconds for E")
     args = parser.parse_args(argv)
     if args.check:
         adapter, address = verified_route()
@@ -440,7 +488,13 @@ def main(argv=None):
         finally:
             link.close()
         return
-    run_window(live=args.live, video=args.live and not args.no_video)
+    turn_times = {}
+    for key, milliseconds in (("q", args.left_turn_ms), ("e", args.right_turn_ms)):
+        if milliseconds is not None:
+            if not 100 <= milliseconds <= 5000:
+                parser.error("Measured turn time must be between 100 and 5000 ms.")
+            turn_times[key] = milliseconds / 1000
+    run_window(live=args.live, video=args.live and not args.no_video, turn_times=turn_times)
 
 
 if __name__ == "__main__":

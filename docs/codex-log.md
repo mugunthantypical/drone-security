@@ -61,6 +61,8 @@ Recorded a trial in which the aircraft stayed on the floor after V was released 
 
 The operator later confirmed all four motors spin and that **Space** stops the motors cleanly after touchdown while **V** is held. The earlier stopped rotor was seen at floor idle only.
 
+Updated standalone steering to 78–174 for A/D yaw and 82 for V descent. Added Q/E timed turns using independently measured A/D hold durations. A manual direction cancels the turn. The new settings await an aircraft check, and the controller receives no heading measurements. [Keyboard controls and timing instructions](hardware/ky-ufo.md#standalone-keyboard-controller-with-camera)
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

@@ -58,10 +58,10 @@ def test_action_fires_on_press_and_stale_input_is_rejected(monkeypatch):
 
 def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
     state = controller.BenchCommands()
-    axes = [state.frame({"w", "d", "up", "right"}, set())[0] for _ in range(10)]
+    axes = [state.frame({"w", "d", "up", "right"}, set())[0] for _ in range(13)]
     assert axes[0] == (132, 132, 132, 132)
     assert axes[4] == (148, 148, 148, 148)
-    assert axes[-1] == (156, 156, 164, 164)
+    assert axes[-1] == (156, 156, 164, 174)
     assert state.frame({"s", "a"}, set())[0] == CENTERED
     assert state.frame({"s", "a"}, set())[0] == (128, 128, 124, 124)
     assert state.frame(set(), set())[0] == CENTERED
@@ -70,18 +70,20 @@ def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
 def test_vertical_descent_centers_all_other_axes_and_ends_on_release():
     state = controller.BenchCommands()
     assert state.frame({"up", "right", "d"}, set())[0] == (132, 132, 128, 132)
-    axes = [state.frame({"v", "w", "right", "a"}, set())[0] for _ in range(10)]
-    assert axes == [(128, 128, throttle, 128) for throttle in (124, 120, 116, 112, 108, 104, 100, 96, 92, 89)]
+    axes = [state.frame({"v", "w", "right", "a"}, set())[0] for _ in range(12)]
+    assert axes == [(128, 128, throttle, 128) for throttle in (124, 120, 116, 112, 108, 104, 100, 96, 92, 88, 84, 82)]
     assert state.frame(set(), set())[0] == CENTERED
 
 
-def test_v_and_s_alone_transmit_identical_descent_frames():
+def test_v_descends_faster_than_s_without_changing_s():
     s_state = controller.BenchCommands()
     v_state = controller.BenchCommands()
-    for _ in range(10):
+    for _ in range(12):
         s_axes, s_flag, _ = s_state.frame({"s"}, set())
         v_axes, v_flag, _ = v_state.frame({"v"}, set())
-        assert control_packet(s_axes, s_flag) == control_packet(v_axes, v_flag)
+    assert s_axes == (128, 128, 89, 128)
+    assert v_axes == (128, 128, 82, 128)
+    assert s_flag == v_flag == 0
 
 
 def test_l_never_sends_one_key_action_even_with_v_held():
@@ -112,11 +114,33 @@ def test_arrow_keys_reach_wider_range_with_throttle_and_yaw_centered():
 
 def test_left_stick_reaches_wider_range_with_other_axes_centered():
     for key, target in (("w", (128, 128, 164, 128)), ("s", (128, 128, 89, 128)),
-                        ("a", (128, 128, 128, 89)), ("d", (128, 128, 128, 164))):
+                        ("a", (128, 128, 128, 78)), ("d", (128, 128, 128, 174))):
         state = controller.BenchCommands()
-        for _ in range(10):
+        for _ in range(13):
             axes, flag, _ = state.frame({key}, set())
         assert axes == target and flag == 0
+
+
+@pytest.mark.parametrize(("shortcut", "manual"), [("q", "a"), ("e", "d")])
+def test_timed_turn_matches_manual_ramp_and_stops_at_deadline(shortcut, manual):
+    replay = controller.BenchCommands({shortcut: 0.75})
+    direct = controller.BenchCommands()
+    assert replay.frame(set(), {shortcut}, now=0)[0] == CENTERED
+    replay.takeoff_requested = True
+    for tick in range(15):
+        actions = {shortcut} if tick in (0, 3) else set()
+        assert replay.frame(set(), actions, now=tick * 0.05)[:2] == direct.frame({manual}, set())[:2]
+    assert replay.frame(set(), {shortcut}, now=1.2)[:2] == (CENTERED, 0)
+    assert replay.frame(set(), set(), now=1.25)[:2] == (CENTERED, 0)
+
+
+def test_unmeasured_turn_stays_neutral_and_manual_input_cancels_active_turn():
+    state = controller.BenchCommands({"q": 1.2})
+    state.takeoff_requested = True
+    assert state.frame(set(), {"e"}, now=0)[:2] == (CENTERED, 0)
+    assert state.frame(set(), {"q"}, now=0.1)[0] == (128, 128, 128, 124)
+    assert state.frame({"v"}, set(), now=0.2)[:2] == ((128, 128, 124, 128), 0)
+    assert state.frame(set(), set(), now=0.3)[:2] == (CENTERED, 0)
 
 
 def test_native_gateway_is_detected_without_using_classic_control(monkeypatch):
@@ -166,7 +190,7 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
     assert sticks[0][1] == control_packet()
     if held_descent:
         # Stop while V is down, without publishing another ordinary stick frame.
-        assert sticks[-1][1] == control_packet((128, 128, 89, 128))
+        assert sticks[-1][1] == control_packet((128, 128, 82, 128))
         assert all(packet[5] <= 128 for _, packet in sticks)
     else:
         assert sticks[-1][1] == control_packet()
@@ -177,4 +201,4 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
         events.append(updates.get())
     logs = [message for kind, message in events if kind == "packet"]
     assert len(logs) == 2
-    assert ("V descent  03 66 14 80 80 59 80" if held_descent else "80 80 8c 80") in logs[1]
+    assert ("V descent  03 66 14 80 80 52 80" if held_descent else "80 80 8c 80") in logs[1]
