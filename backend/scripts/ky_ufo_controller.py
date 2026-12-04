@@ -194,7 +194,7 @@ class CameraPreview:
             source.close()
 
 
-def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=None):
+def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=None, end_reason=lambda: ""):
     """Own the UDP socket and transmit current input at the GL cadence."""
     link = None
     camera = None
@@ -205,6 +205,7 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
     next_log = next_frame = time.monotonic()
     label = "TX" if live else "Preview"
     end_message = "Controls ended."
+    reported_flag = 0
     resources = ExitStack()
     try:
         if live:
@@ -233,6 +234,13 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
             if link is not None:
                 link.transmit(packet)
             commands.sent()
+            if flag != reported_flag:
+                reported_flag = flag
+                if flag:
+                    action = "G gyro correction" if flag == GYRO_CORRECTION else "T/L one-key action"
+                    updates.put(("command", f"{label} {action}. {packet.hex(' ')}"))
+            if flag == GYRO_CORRECTION and commands.remaining == 0:
+                updates.put(("status", "G sequence complete. T is ready."))
 
             # Keep one representative packet per second. A command packet takes
             # precedence over stick motion, which takes precedence over idle.
@@ -252,6 +260,8 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
     except (OSError, HTTPException, ValueError, RuntimeError, TimeoutExpired) as exc:
         end_message = str(exc) or type(exc).__name__
     finally:
+        if end_message == "Controls ended." and end_reason():
+            end_message = end_reason()
         stop.set()
         if link is not None:
             if armed and (movement_requested or cutoff_requested.is_set()):
@@ -285,10 +295,12 @@ def run_window(*, live, video):
     panel.pack(fill="both", expand=True)
     status = tk.StringVar(value="Ready for a propeller-free bench check." if live else "Ready for preview.")
     packet = tk.StringVar()
+    last_command = tk.StringVar()
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, text="G calibrate   T takeoff request   L shared takeoff/land command   Space/Esc cutoff").pack(anchor="w")
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
+    ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)
     preview = CameraPreview() if video else None
     if video:
@@ -297,14 +309,29 @@ def run_window(*, live, video):
     updates = SimpleQueue()
     worker = None
     image_bytes = None
+    reason = ""
+    closing = False
+
+    def stop_session(message):
+        nonlocal reason
+        if not stop.is_set():
+            reason = message
+            stop.set()
 
     def start():
-        nonlocal worker
+        nonlocal worker, operator, stop, cutoff, reason
+        if worker is not None and worker.is_alive():
+            return
+        operator, stop, cutoff = OperatorInput(), threading.Event(), threading.Event()
+        reason = ""
+        packet.set("")
+        last_command.set("")
+        status.set("Connecting to the drone…" if live else "Starting keyboard preview…")
         start_button.configure(state="disabled")
         root.focus_set()
         operator.refresh()
         worker = threading.Thread(target=send_loop, args=(operator, stop, cutoff, updates),
-                                  kwargs={"live": live, "preview": preview})
+                                  kwargs={"live": live, "preview": preview, "end_reason": lambda: reason})
         worker.start()
 
     def key(event, pressed):
@@ -313,7 +340,7 @@ def run_window(*, live, video):
         name = event.keysym.lower()
         if pressed and name in {"space", "escape"}:
             cutoff.set()
-            stop.set()
+            stop_session("Cutoff key pressed.")
             return "break"
         if name in STICK_KEYS or name in ACTION_KEYS:
             operator.key(name, pressed)
@@ -321,10 +348,11 @@ def run_window(*, live, video):
         return None
 
     def update():
-        nonlocal image_bytes
+        nonlocal image_bytes, worker
         if worker is not None and not stop.is_set():
             if root.focus_get() is None or root.state() == "iconic":
-                stop.set()
+                stop_session("Controller window lost focus. Click Enable bench controls to try again." if live else
+                             "Preview window lost focus. Click Start keyboard preview to try again.")
             else:
                 operator.refresh()
         while True:
@@ -335,23 +363,27 @@ def run_window(*, live, video):
             if kind == "packet":
                 packet.set(message)
                 print(message, flush=True)
+            elif kind == "command":
+                last_command.set(message)
+                print(message, flush=True)
             elif kind == "camera":
                 picture.configure(text=message)
             else:
                 status.set(message)
                 print(message, flush=True)
+        if worker is not None and not worker.is_alive() and not closing:
+            worker = None
+            start_button.configure(state="normal")
         if preview is not None and (frame := preview.frame) is not image_bytes:
             image_bytes = frame
             picture.image = tk.PhotoImage(data=frame, format="PPM") if frame else None
             picture.configure(image=picture.image or "", text="")
         root.after(25, update)
 
-    def check_focus():
-        if worker is not None and root.focus_get() is None:
-            stop.set()
-
     def close():
-        stop.set()
+        nonlocal closing
+        closing = True
+        stop_session("Controller window closed.")
         if worker is not None and worker.is_alive():
             status.set("Closing the control session…")
             root.after(50, close)
@@ -362,7 +394,6 @@ def run_window(*, live, video):
     start_button.pack(anchor="w", pady=(10, 0))
     root.bind("<KeyPress>", lambda event: key(event, True))
     root.bind("<KeyRelease>", lambda event: key(event, False))
-    root.bind("<FocusOut>", lambda _: root.after_idle(check_focus))
     root.protocol("WM_DELETE_WINDOW", close)
     root.after(25, update)
     try:
