@@ -63,6 +63,8 @@ The operator later confirmed all four motors spin and that **Space** stops the m
 
 Updated standalone steering to 78–174 for A/D yaw and 82 for V descent. Added Q/E timed turns using independently measured A/D hold durations. A manual direction cancels the turn. The new settings await an aircraft check, and the controller receives no heading measurements. [Keyboard controls and timing instructions](hardware/ky-ufo.md#standalone-keyboard-controller-with-camera)
 
+The operator reported that the timed-turn test felt good and that backward flight responded well. Forward pitch at 156 felt weak. Raised the forward target to 168, reached in ten 50 ms frames from neutral. The new forward response awaits a flight check. No per-direction angular error was measured.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

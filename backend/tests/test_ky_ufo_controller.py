@@ -61,7 +61,7 @@ def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
     axes = [state.frame({"w", "d", "up", "right"}, set())[0] for _ in range(13)]
     assert axes[0] == (132, 132, 132, 132)
     assert axes[4] == (148, 148, 148, 148)
-    assert axes[-1] == (156, 156, 164, 174)
+    assert axes[-1] == (156, 168, 164, 174)
     assert state.frame({"s", "a"}, set())[0] == CENTERED
     assert state.frame({"s", "a"}, set())[0] == (128, 128, 124, 124)
     assert state.frame(set(), set())[0] == CENTERED
@@ -104,12 +104,13 @@ def test_l_never_sends_one_key_action_even_with_v_held():
 
 
 def test_arrow_keys_reach_wider_range_with_throttle_and_yaw_centered():
-    for key, target in (("up", (128, 156, 128, 128)), ("down", (128, 97, 128, 128)),
+    for key, target in (("up", (128, 168, 128, 128)), ("down", (128, 97, 128, 128)),
                         ("left", (97, 128, 128, 128)), ("right", (156, 128, 128, 128))):
         state = controller.BenchCommands()
-        for _ in range(8):
+        for _ in range(10):
             axes, flag, _ = state.frame({key}, set())
         assert axes == target and flag == 0
+        assert state.frame({"up", "down"}, set())[:2] == (CENTERED, 0)
 
 
 def test_left_stick_reaches_wider_range_with_other_axes_centered():

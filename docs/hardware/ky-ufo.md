@@ -10,7 +10,7 @@ On December 4, 2026, the operator got a motor response from the laptop by pressi
 
 **Throttle and yaw, December 5, 2026.** The operator previously saw no response to **W/S**, **A/D**, or **V** at laptop stick values of 109–146. A USB recording of the KY UFO iPhone app showed both throttle and yaw reaching 0 and 255 during left-stick input. Neutral was 128. Pitch and roll stayed centered during those samples, and the two GL flag bytes were `00 02`. The operator used both sticks to stabilize the aircraft. The trace also showed separate pitch and roll corrections later in the flight.
 
-The operator confirmed that **W** climbs and **S** descends at the laptop's 89–164 throttle range and reported good arrow-key speed at the 97–156 pitch and roll range. During a long **V** hold at its earlier setting, the aircraft rose briefly as it approached the floor, then descended fully. The operator identifies a downward sensor and suspects its response near the floor overrode the descent. A second rise began when **V** was released and the laptop returned the throttle to neutral. The laptop cannot read the downward sensor.
+The operator confirmed that **W** climbs and **S** descends at the laptop's 89–164 throttle range. A later directional check found that **↓** moved backward as expected, while **↑** felt weak at its target of 156. The forward target is now 168 and awaits a flight check. During a long **V** hold at its earlier setting, the aircraft rose briefly as it approached the floor, then descended fully. The operator identifies a downward sensor and suspects its response near the floor overrode the descent. A second rise began when **V** was released and the laptop returned the throttle to neutral. The laptop cannot read the downward sensor.
 
 Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
 
@@ -26,15 +26,15 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | W / S | Throttle up to 164 / down to 89 |
 | A / D | Yaw left to 78 / right to 174 |
 | Q / E | Replay a measured left / right turn after the G/T startup sequence |
-| ↑ / ↓ | Pitch forward / back |
-| ← / → | Roll left / right |
+| ↑ / ↓ | Pitch forward to 168 / back to 97 |
+| ← / → | Roll left to 97 / right to 156 |
 | Hold V | Request downward throttle to 82 with pitch, roll and yaw centered |
 | G | Request gyro correction on the ground |
 | T | Ground startup only. Request takeoff after the gyro sequence finishes |
 | L | Disabled. Displays a status message |
 | Space / Esc | Request motor cutoff and end the session |
 
-Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames, **W/S** within ten, **V** within twelve and **A/D** within thirteen. **A/D** use 65% of the configured yaw travel. **V** uses 60% of the downward throttle travel. Releasing a manually held input centers its axis on the next frame. The controller has no altitude or touchdown feedback. The increased **A/D** and **V** settings and timed **Q/E** turns still need verification on this aircraft.
+Held inputs move up to four stick units per 50 ms frame. From center, **↑** reaches 168 in ten frames. **↓**, **←**, and **→** reach their limits within eight frames, **W/S** within ten, **V** within twelve and **A/D** within thirteen. **A/D** use 65% of the configured yaw travel. **V** uses 60% of the downward throttle travel. Releasing a manually held input centers its axis on the next frame. The controller has no altitude or touchdown feedback. Physical response at the stronger **V** setting still needs verification.
 
 ### Measuring left and right turns
 
@@ -49,6 +49,8 @@ $rightTurnMs = Read-Host 'Measured right turn (ms)'
 ```
 
 After the ground startup sequence, **Q** replays the measured **A** hold and **E** replays the measured **D** hold. Any manual direction input cancels a timed turn. The aircraft supplies no heading feedback, so the same timing can produce a different angle on a later turn.
+
+The operator reported that the timed-turn test felt good. No angle error was recorded for either direction. [Turn timings and observations](ky-ufo-flight-log.md#december-5-2026--measuring-approximate-quarter-turns)
 
 ### Motor cutoff after a manual descent
 

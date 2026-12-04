@@ -35,6 +35,7 @@ INTERVAL = 0.05  # GL stick cadence of the reference controller.
 COMMAND_FRAMES = 20
 INPUT_TIMEOUT = 0.3
 PITCH_ROLL_TRAVEL = 40
+FORWARD_PITCH_LIMIT = 168
 THROTTLE_TRAVEL = 50
 YAW_TRAVEL = 65
 DESCENT_TRAVEL = 60
@@ -98,6 +99,8 @@ class BenchCommands:
         if descent:
             keys = {"s"}
         roll, pitch, _, _ = stick_axes(KEYS_BY_AXIS, keys, PITCH_ROLL_TRAVEL)
+        if pitch > CENTER:
+            pitch = FORWARD_PITCH_LIMIT
         _, _, throttle, _ = stick_axes(KEYS_BY_AXIS, keys, DESCENT_TRAVEL if descent else THROTTLE_TRAVEL)
         _, _, _, yaw = stick_axes(KEYS_BY_AXIS, keys, YAW_TRAVEL)
         target = (roll, pitch, throttle, yaw)

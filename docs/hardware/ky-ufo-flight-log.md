@@ -30,9 +30,9 @@ This log covers the original KY UFO, `FLOW-UFO-303570`, using the standalone Win
 
 The held-V cutoff completes this manual descent sequence. Automatic touchdown detection and a dedicated laptop landing command remain unverified. [GL control format and shared action](https://github.com/marshallrichards/turbodrone/blob/2c09cf864e7c26d2f5e674a11d3d87cc308c3a83/docs/research/cooingdv.md#gl--extended-flight-packet)
 
-## Steering changes awaiting an aircraft check
+## Initial steering settings for testing
 
-The standalone controller now sends 78–174 for manual yaw (**A/D**) and 82 for centered descent (**V**). Ordinary throttle (**W/S**) still reaches 164/89, and the arrows reach 97–156. Inputs ramp by four units per 50 ms frame. **Q/E** replay independently measured left and right yaw durations, which the operator reads from the window after an **A** or **D** hold. There is no heading feedback. The increased yaw, stronger descent and turn angles remain unverified on the aircraft. For cutoff after a manual descent, keep **V** held and press **Space** only once the aircraft is visibly down and settled. [Measuring and using timed turns](ky-ufo.md#measuring-left-and-right-turns)
+At the start of these tests, the standalone controller sent 78–174 for manual yaw (**A/D**) and 82 for centered descent (**V**). Ordinary throttle (**W/S**) reached 164/89, and the arrows reached 97–156. Inputs ramp by four units per 50 ms frame. **Q/E** replay independently measured left and right yaw durations, which the operator reads from the window after an **A** or **D** hold. There is no heading feedback. For cutoff after a manual descent, keep **V** held and press **Space** only once the aircraft is visibly down and settled. [Measuring and using timed turns](ky-ufo.md#measuring-left-and-right-turns)
 
 ## December 5, 2026 · Measuring approximate quarter turns
 
@@ -42,5 +42,7 @@ The standalone controller now sends 78–174 for manual yaw (**A/D**) and 82 for
 | 2 | Fully charged, reported by operator | 1,750 ms | 1,906 ms |
 
 The operator judged 1,750 ms a good starting estimate at full charge and reported weaker flight behavior as the battery runs down. The screenshots show hold durations. The angle in each trial was judged by the operator rather than measured by the controller. Set the provisional full-battery replay values to **Q = 1,750 ms** and **E = 1,906 ms** for the local session. These are the second trial's readings. The first trial has no recorded battery condition.
+
+The operator reported that the subsequent timed-turn test felt good. No separate left or right angle errors were measured. During directional testing, forward movement with **↑** felt weak and backward movement with **↓** was satisfactory. Increased forward pitch from 156 to 168 at the existing four-unit ramp. Backward pitch targets 97, and roll spans 97–156. The aircraft's forward response at 168 still needs a flight check.
 
 Repeat left and right turns from the same heading at a steady hover. Record short, about 90°, or too far for each replay. For a refined timing estimate, collect independent A and D holds that each reached about 90°, group them by battery condition, then average each direction separately. The laptop has no battery or heading telemetry for this aircraft, so it cannot compensate automatically as charge falls.
