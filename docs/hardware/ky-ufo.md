@@ -68,7 +68,7 @@ For a hold-to-descend input, hold **V**. For continuous manual descent after the
 
 Keep the aircraft in view. For routine cutoff, wait until you can see it fully resting on the floor and settled, then press **Space** to cut motor power and end the session. When using **V**, keep **V** held through cutoff. **Esc** also requests immediate cutoff in an emergency. Loss of window focus or of the control link still ends the session. Starting a new session clears the descent latch.
 
-The operator confirmed a clean motor stop using held **V** and **Space** after touchdown. The new **Y** sequence awaits physical verification.
+The operator confirmed a clean motor stop using held **V** and **Space** after touchdown and later reported that **Y** worked well on the aircraft.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 
