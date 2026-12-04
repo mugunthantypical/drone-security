@@ -1,4 +1,3 @@
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -40,29 +39,11 @@ class Socket:
         self.closed = True
 
 
-class Model:
-    center_value = roll = pitch = throttle = yaw = 128
-    max_control_value = 200
-    min_control_value = 50
-    stopped = False
-
-    def emergency_stop(self):
-        self.stopped = True
-
-
-class Encoder:
-    def build_control_packet(self, model):
-        prefix = [3, 102, 20, model.roll, model.pitch, model.throttle, model.yaw, 2 * model.stopped, 2]
-        model.stopped = False
-        return bytes(prefix + [0] * 11 + [153])
-
-
 @pytest.fixture
 def bench(monkeypatch):
     sock, now = Socket(), [0.0]
     monkeypatch.setattr(manual, "camera_local_address", lambda: "192.168.1.100")
     monkeypatch.setattr(manual.socket, "socket", lambda *args: sock)
-    monkeypatch.setattr(manual, "gl_encoder_model", lambda: (Encoder(), Model()))
     monkeypatch.setattr(manual.time, "monotonic", lambda: now[0])
     session = manual.ManualLink()
     session.open()
@@ -173,10 +154,7 @@ def test_open_initialization_error_leaves_no_open_link(bench, monkeypatch):
     assert sock.sent == [manual.HEARTBEAT] * 2
 
 
-def test_pinned_encoder_axis_bytes_and_release(monkeypatch):
-    upstream = Path(manual.__file__).resolve().parents[3] / "turbodrone/backend"
-    if not (upstream / "protocols/cooingdv_rc_protocol_adapter.py").exists():
-        pytest.skip("Optional TurboDrone checkout is absent")
+def test_gl_encoder_axis_bytes_and_release(monkeypatch):
     sock = Socket()
     monkeypatch.setattr(manual, "camera_local_address", lambda: "192.168.1.100")
     monkeypatch.setattr(manual.socket, "socket", lambda *args: sock)

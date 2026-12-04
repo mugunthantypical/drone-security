@@ -53,6 +53,9 @@ def test_camera_closes_before_exclusive_lease_and_reopens_only_for_owner():
         assert client.post("/bench/resume", headers={**HEADERS, "X-KY-Lease": "stale"}).status_code == 409
         assert not camera.reopened.is_set()
         headers = {**HEADERS, "X-KY-Lease": lease.json()["token"]}
+        assert client.post("/bench/pause", headers={**HEADERS, "X-KY-Lease": "stale"}).status_code == 409
+        assert client.post("/bench/pause", headers=headers).json() == lease.json()
+        assert not camera.reopened.is_set()
         assert client.post("/bench/resume", headers=headers).status_code == 200
         assert camera.reopened.wait(2)
 

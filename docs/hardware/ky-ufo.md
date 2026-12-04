@@ -1,5 +1,31 @@
 # KY UFO camera on Windows
 
+## Standalone keyboard controller with camera
+
+Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend/scripts/ky_ufo_controller.py --check
+.\backend\.venv\Scripts\python.exe backend/scripts/ky_ufo_controller.py
+```
+
+The first command checks the adapter, the Windows route and the GL 101 heartbeat. The second opens a keyboard preview with no drone traffic. For a powered bench test with the propellers removed, start the script with `--live`, then click **Enable bench controls**. The iPhone app and handheld radio should be off for this check. The controller takes over the existing RTSP feed while the browser viewer pauses, then returns the feed when the session ends. Add `--no-video` to isolate the control link.
+
+| Key | Standalone controller |
+| --- | --- |
+| W / S | Throttle up / down |
+| A / D | Yaw left / right |
+| ↑ / ↓ | Pitch forward / back |
+| ← / → | Roll left / right |
+| G | Request gyro correction on the ground |
+| T | Request the shared takeoff/land action after the gyro sequence finishes |
+| L | Request the same action again only after observing that T worked |
+| Space / Esc | Request motor cutoff and end the session |
+
+The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
+
+The iPhone and pyDroneWire both show the extended GL packet and heartbeat at `192.168.1.1:7099`, with RTSP at `192.168.1.1:7070/webcam`. The phone's `192.168.169.1:8800` traffic was a native discovery message. A route for that native protocol is detected and reported before the controller sends any GL commands. The LukasMaly example uses a separate `192.168.0.1:40000` format. For gyro correction, this tool uses the documented Android **GL** bit `0x04`. The pyDroneWire example uses `0x80` for its gyro shortcut, so the physical gyro response of this aircraft still needs checking. [pyDroneWire source](https://github.com/hakimjanov/pyDroneWire/blob/main/drone_controller.py) · [KY UFO GL packet research](https://github.com/marshallrichards/turbodrone/blob/2c09cf864e7c26d2f5e674a11d3d87cc308c3a83/docs/research/cooingdv.md#gl--extended-flight-packet) · [LukasMaly controller](https://github.com/LukasMaly/wifi-ufo-drone)
+
 ## Paused on December 4, 2026
 
 The Windows viewer had working video before the last restart. The laptop's corrected stick packets still produced no visible shaft movement. The iPhone moved the motors in an earlier test, then stopped responding to stick input before the final restart. After that restart, the iPhone was still connected to Windows over USB, but Windows could no longer see `FLOW-UFO-303570`. The app trace captured no stick changes and has ended.
@@ -21,11 +47,11 @@ The phone app showed video while connected to `FLOW-UFO-303570`. The iPhone repo
 
 The viewer reads camera video and sends the camera keepalive. During a manual bench session it pauses video and uses the same Wi-Fi adapter for stick input.
 
-### Laptop controller
+### Browser bench controls
 
 The **Keyboard controls** panel opens above the video in **Preview only**. You can try the key mappings with the aircraft powered off. **Browser connected to laptop controls** verifies the local browser connection using a read-only check. The drone connection is checked separately when you select **Enable manual controls**.
 
-For a physical motor check, use the pinned TurboDrone checkout linked below in a sibling directory named `turbodrone`. With power off, remove all four propellers. Place the drone on a table, leave the handheld radio off, close KY UFO on the phone, then power the drone on and connect Windows to `FLOW-UFO-303570`. Tick **Propellers removed · handheld radio off** and click **Enable manual controls**. Wait for **Manual controls active**.
+For a physical motor check, power off and remove all four propellers. Place the drone on a table, leave the handheld radio off, close KY UFO on the phone, then power the drone on and connect Windows to `FLOW-UFO-303570`. Tick **Propellers removed · handheld radio off** and click **Enable manual controls**. Wait for **Manual controls active**.
 
 | Hold these keys | Stick input |
 |---|---|
@@ -47,7 +73,7 @@ The second laptop check paused the viewer, received fresh GL 101 replies and sen
 ### Earlier half-second terminal check
 
 1. With the drone powered off, remove all four propellers. Leave the handheld radio off, close KY UFO on the phone, set the drone on a table and power it on.
-2. Join `FLOW-UFO-303570` from Windows. Use the pinned TurboDrone checkout above in a sibling directory named `turbodrone`. From the `backend` directory run `.\.venv\Scripts\python.exe -m scripts.ky_ufo_bench`.
+2. Join `FLOW-UFO-303570` from Windows. From the `backend` directory run `.\.venv\Scripts\python.exe -m scripts.ky_ufo_bench`.
 3. Type `READY` in the terminal. When it reports **GL 101 replied**, briefly hold **↑** in that window and release. The script requests one quarter of the library’s above-center throttle range while the key is held, for at most half a second. The other three axes stay centered. Release, focus loss, or timeout during throttle ends the upward input and triggers cutoff.
 4. Watch the shafts and note the terminal's upward-stick frame count. A positive count records what Windows sent. Only visible shaft movement verifies a physical response. If any shaft keeps spinning, switch the drone off. Power off before refitting propellers.
 

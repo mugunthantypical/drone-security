@@ -1,10 +1,10 @@
 from contextlib import nullcontext
-from pathlib import Path
 from unittest.mock import Mock, call
 
 import pytest
 
 from scripts import ky_ufo_bench as bench
+from scripts.ky_ufo_gl import control_packet
 
 
 @pytest.mark.parametrize("replies", [
@@ -97,17 +97,11 @@ def test_cutoff_send_failure_reports_physical_power_off():
     assert link.send.call_args_list == [call(UP)] + CUTOFF_CALLS
 
 
-def test_pinned_gl_encoder_sends_throttle_only_and_centers_for_cutoff(monkeypatch):
-    upstream = Path(bench.__file__).resolve().parents[3] / "turbodrone/backend"
-    if not (upstream / "protocols/cooingdv_rc_protocol_adapter.py").exists():
-        pytest.skip("Optional TurboDrone checkout is absent")
+def test_gl_encoder_sends_throttle_only_and_centers_for_cutoff(monkeypatch):
     monkeypatch.setattr(bench.socket, "socket", Mock(side_effect=AssertionError("unexpected network access")))
-    monkeypatch.setattr(bench.sys, "path", list(bench.sys.path))
-    encoder, model = bench.gl_encoder_model()
-    neutral = encoder.build_control_packet(model)
     up, cutoff = bench.bench_packets()
     # Expected wire bytes from the documented GL layout and fixed-height mode.
-    assert neutral == bytes.fromhex("03 66 14 80 80 80 80 00 02 00 00 00 00 00 00 00 00 00 00 02 99")
+    assert control_packet() == bytes.fromhex("03 66 14 80 80 80 80 00 02 00 00 00 00 00 00 00 00 00 00 02 99")
     assert up == bytes.fromhex("03 66 14 80 80 92 80 00 02 00 00 00 00 00 00 00 00 00 00 10 99")
     assert cutoff == bytes.fromhex("03 66 14 80 80 80 80 02 02 00 00 00 00 00 00 00 00 00 00 00 99")
 

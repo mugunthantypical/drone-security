@@ -41,6 +41,8 @@ Traced 299 movement packets from the real keyboard session. Matched the GL fixed
 
 Saved the KY UFO handoff after the final iPhone trace. USB was still connected, the drone Wi-Fi was absent from the Windows scan, and the trace captured no stick changes after the restart.
 
+Added a standalone KY UFO keyboard controller with a GL packet encoder, a 20 Hz neutral and stick loop, an adapter and heartbeat check, and the existing RTSP feed. Compared both proposed protocols with the phone trace. Tests verify the observed neutral packet and checksum, key mappings, cutoff, and shared camera lease.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

@@ -11,6 +11,7 @@ import time
 
 SSID = "FLOW-UFO-303570"
 HOST = "192.168.1.1"
+NATIVE_HOST = "192.168.169.1"
 RTSP_URL = f"rtsp://{HOST}:7070/webcam"
 HEARTBEAT = b"\x01\x01"
 VIDEO_PEER = (HOST, 7099)
@@ -30,8 +31,8 @@ def _windows_output(*command: str) -> str:
     return result.stdout
 
 
-def camera_local_address() -> str:
-    """Require the exact drone SSID and the actual OS route on that adapter."""
+def drone_network() -> tuple[str, str, str]:
+    """Return the Wi-Fi adapter, its selected IPv4 address and the drone gateway."""
     if os.name != "nt":
         raise ValueError("This viewer checks the drone connection through Windows Wi-Fi.")
     interfaces = _windows_output("netsh", "wlan", "show", "interfaces")
@@ -45,28 +46,57 @@ def camera_local_address() -> str:
     else:
         raise ValueError(f"Waiting for Windows Wi-Fi to connect to {SSID}.")
 
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as routing:
-        routing.connect((HOST, 7070))  # Select a local route without sending a datagram.
-        address = routing.getsockname()[0]
-    if not address.startswith("192.168.1."):
-        raise ValueError(f"{SSID} is connected, but the route to {HOST} uses {address}.")
-
-    # A second adapter can have an overlapping subnet. Check that Windows
-    # actually selected an address assigned to the adapter displaying this SSID.
-    selected = False
+    addresses = []
+    gateways = []
+    on_adapter = reading_gateway = False
     for line in _windows_output("ipconfig").splitlines():
         if line and not line[0].isspace():
-            selected = line.rstrip().endswith(f" {adapter}:")
-        elif selected and "IPv4" in line and re.search(rf"\b{re.escape(address)}\b", line):
-            return address
-    raise ValueError(f"Windows routes {HOST} through {address} on a different adapter.")
+            on_adapter = line.rstrip().endswith(f" {adapter}:")
+            reading_gateway = False
+        elif on_adapter:
+            label, separator, _ = line.strip().partition(": ")
+            found = re.findall(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", line)
+            if "IPv4" in label and separator:
+                addresses.extend(found)
+            if "Default Gateway" in label:
+                reading_gateway = True
+                gateways.extend(found)
+            elif reading_gateway and not separator:
+                gateways.extend(found)
+            else:
+                reading_gateway = False
+
+    # Some aircraft omit the gateway in DHCP. Their assigned /24 still
+    # identifies a candidate, and the OS must select the same Wi-Fi adapter.
+    advertised = set(gateways) - {"0.0.0.0"}
+    candidates = [gateway for gateway in (HOST, NATIVE_HOST) if gateway in advertised or (
+        not advertised and any(address.rsplit(".", 1)[0] == gateway.rsplit(".", 1)[0] for address in addresses)
+    )]
+    if len(candidates) != 1:
+        raise ValueError(f"{SSID} is on {adapter}, but Windows has no unambiguous KY UFO IPv4 route.")
+    gateway = candidates[0]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as routing:
+        routing.connect((gateway, 7099 if gateway == HOST else 8800))
+        address = routing.getsockname()[0]
+    if (address not in addresses or address == gateway
+            or address.rsplit(".", 1)[0] != gateway.rsplit(".", 1)[0]):
+        raise ValueError(f"Windows routes {gateway} through {address} on a different adapter or subnet.")
+    return adapter, address, gateway
+
+
+def camera_local_address() -> str:
+    _, address, gateway = drone_network()
+    if gateway != HOST:
+        raise ValueError(f"Gateway {gateway} uses the native camera protocol. This viewer uses RTSP at {HOST}.")
+    return address
 
 
 class KyUfoCameraSource:
     """Sequential capture API for a dedicated process with its own FFmpeg options."""
 
-    def __init__(self):
+    def __init__(self, *, external_keepalive: bool = False):
         self.message = f"Waiting for Windows Wi-Fi to connect to {SSID}."
+        self._external_keepalive = external_keepalive
         self._capture = None
         self._socket = None
         self._thread = None
@@ -140,14 +170,15 @@ class KyUfoCameraSource:
         self._route = f"{address} to {HOST}:7070 over {transport.upper()}"
         self.message = f"Opening camera video ({self._route})."
         try:
-            self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            self._socket.bind((address, 0))
-            self._socket.settimeout(0.1)
-            self._socket.sendto(HEARTBEAT, VIDEO_PEER)
-            self._stop.clear()
-            self._heartbeat_failed.clear()
-            self._thread = threading.Thread(target=self._keep_video_alive, name="ky-ufo-video-heartbeat")
-            self._thread.start()
+            if not self._external_keepalive:
+                self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                self._socket.bind((address, 0))
+                self._socket.settimeout(0.1)
+                self._socket.sendto(HEARTBEAT, VIDEO_PEER)
+                self._stop.clear()
+                self._heartbeat_failed.clear()
+                self._thread = threading.Thread(target=self._keep_video_alive, name="ky-ufo-video-heartbeat")
+                self._thread.start()
             os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;{transport}|localaddr;{address}"
             self._capture = cv2.VideoCapture(RTSP_URL, cv2.CAP_FFMPEG, [
                 cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 4000,
@@ -162,7 +193,7 @@ class KyUfoCameraSource:
         self.close()
         return False
 
-    def read_jpeg(self) -> bytes | None:
+    def read_frame(self):
         if self._capture is None:
             return None
         import cv2
@@ -171,13 +202,26 @@ class KyUfoCameraSource:
             if not self._heartbeat_failed.is_set():
                 ok, frame = self._capture.read()
                 if ok and frame is not None:
-                    ok, jpeg = cv2.imencode(".jpg", frame)
-                    if ok:
-                        self.message = f"Receiving camera frames ({self._route})."
-                        return jpeg.tobytes()
+                    self.message = f"Receiving camera frames ({self._route})."
+                    return frame
             self.message = f"No camera frame received ({self._route})."
         except (cv2.error, OSError) as exc:
             self.message = f"Camera read failed ({self._route}): {exc}"
+        self.close()
+        return None
+
+    def read_jpeg(self) -> bytes | None:
+        frame = self.read_frame()
+        if frame is None:
+            return None
+        import cv2
+
+        try:
+            ok, jpeg = cv2.imencode(".jpg", frame)
+            if ok:
+                return jpeg.tobytes()
+        except cv2.error as exc:
+            self.message = f"Camera encoding failed ({self._route}): {exc}"
         self.close()
         return None
 

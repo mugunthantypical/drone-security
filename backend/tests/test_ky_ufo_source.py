@@ -96,6 +96,35 @@ def test_overlapping_subnet_guard_rejects_route_through_other_adapter(monkeypatc
     routing.send.assert_not_called()
 
 
+def test_detects_drone_gateway_on_second_wifi_not_internet_adapter(monkeypatch):
+    monkeypatch.setattr(ky, "os", SimpleNamespace(name="nt"))
+    netsh = f" Name : Wi-Fi\n SSID : pops\n Name : Wi-Fi 2\n SSID : {ky.SSID}\n"
+    ipconfig = ("Wireless LAN adapter Wi-Fi:\n   IPv4 Address: 192.168.0.2\n"
+                "   Default Gateway : 192.168.0.1\n"
+                "Wireless LAN adapter Wi-Fi 2:\n   IPv4 Address: 192.168.169.100(Preferred)\n"
+                "   Default Gateway : fe80::1234\n                     192.168.169.1\n")
+    monkeypatch.setattr(ky, "_windows_output", Mock(side_effect=[netsh, ipconfig]))
+    routing = MagicMock()
+    routing.__enter__.return_value = routing
+    routing.getsockname.return_value = ("192.168.169.100", 12345)
+    monkeypatch.setattr(ky.socket, "socket", Mock(return_value=routing))
+    assert ky.drone_network() == ("Wi-Fi 2", "192.168.169.100", "192.168.169.1")
+    routing.connect.assert_called_once_with(("192.168.169.1", 8800))
+    routing.send.assert_not_called()
+
+
+def test_controller_owned_heartbeat_leaves_camera_socket_unused(camera_io):
+    _, sockets, cv2 = camera_io
+    cv2.VideoCapture.return_value.isOpened.return_value = True
+    source = ky.KyUfoCameraSource(external_keepalive=True)
+    try:
+        assert source.open()
+        cv2.VideoCapture.assert_called_once()
+        sockets.assert_not_called()
+    finally:
+        source.close()
+
+
 def test_other_wifi_opens_neither_socket_nor_camera(monkeypatch, camera_io):
     _, socket_factory, cv2 = camera_io
     monkeypatch.setattr(ky, "camera_local_address", Mock(side_effect=ValueError("Connect to drone Wi-Fi")))

@@ -83,9 +83,16 @@ def create_app(source, *, manual_factory=ManualLink):
                 "manual": last_manual, "manual_check_available": True}
 
     @app.post("/bench/pause", dependencies=[Depends(require_bench_client)])
-    async def pause():
+    async def pause(request: Request):
         nonlocal token, expiry
         async with lock:
+            requested = request.headers.get("x-ky-lease")
+            if requested is not None:
+                if requested != token:
+                    raise HTTPException(409, "No matching bench check.")
+                expiry.cancel()
+                expiry = asyncio.create_task(expire(token))
+                return {"token": token, "expires_in_s": BENCH_LEASE_SECONDS}
             if token or (last_manual and last_manual["active"]):
                 raise HTTPException(409, "A bench check is already active.")
             try:

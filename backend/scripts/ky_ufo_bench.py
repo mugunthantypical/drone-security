@@ -7,53 +7,17 @@ import json
 import socket
 import sys
 import time
-from pathlib import Path
 
+from scripts.ky_ufo_gl import CENTER, MAX_STICK, MOTOR_STOP, control_packet
 from scripts.ky_ufo_keys import ConsoleUpKey
 from scripts.ky_ufo_source import HEARTBEAT, VIDEO_PEER, camera_local_address
 
 
-GL_FIXED_HEIGHT = 0x02  # KY UFO sets this bit in the second GL flag byte.
-
-
-def gl_encoder_model():
-    # The upstream adapter constructor starts networking. Use its encoder alone
-    # so only the socket bound to the verified Wi-Fi interface can transmit.
-    upstream = Path(__file__).resolve().parents[3] / "turbodrone" / "backend"
-    if not (upstream / "protocols/cooingdv_rc_protocol_adapter.py").is_file():
-        raise RuntimeError("Install the pinned TurboDrone checkout beside drone-security first.")
-    sys.path.insert(0, str(upstream))
-    from models.cooingdv_rc import CooingdvRcModel
-    from protocols.cooingdv_rc_protocol_adapter import CooingdvRcProtocolAdapter
-
-    class Encoder(CooingdvRcProtocolAdapter):
-        def __init__(self):
-            self._variant_override = self.DEVICE_GL
-
-        def _build_gl_flags(self, model):
-            flags1, flags2 = super()._build_gl_flags(model)
-            return flags1, flags2 | GL_FIXED_HEIGHT
-
-    return Encoder(), CooingdvRcModel()
-
-
 def bench_packets():
-    encoder, model = gl_encoder_model()
-    neutral = encoder.build_control_packet(model)
     # A quarter of this model's above-center stick travel. Motor power and the
     # physical start threshold cannot be inferred from a stick value.
-    model.throttle = model.center_value + (model.max_control_value - model.center_value) // 4
-    up = encoder.build_control_packet(model)
-    model.throttle = model.center_value
-    model.emergency_stop()
-    cutoff = encoder.build_control_packet(model)
-    if not (len(neutral) == len(up) == len(cutoff) == 21
-            and up[5] > neutral[5]
-            and up[:5] == neutral[:5] and up[6:19] == neutral[6:19]
-            and up[7:9] == bytes([0, GL_FIXED_HEIGHT]) and cutoff[3:7] == neutral[3:7]
-            and cutoff[7:9] == bytes([2, GL_FIXED_HEIGHT])):
-        raise RuntimeError("Unexpected GL throttle or cutoff encoding. Check cancelled.")
-    return up, cutoff
+    throttle = CENTER + (MAX_STICK - CENTER) // 4
+    return control_packet((CENTER, CENTER, throttle, CENTER)), control_packet(command=MOTOR_STOP)
 
 
 def verify_peer(link):
@@ -101,8 +65,8 @@ def hold_throttle(link, up, cutoff, key, wait=time.sleep, clock=time.monotonic):
     return frames
 
 
-def viewer_request(action, token=None):
-    connection = HTTPConnection("127.0.0.1", 5174, timeout=12)
+def viewer_request(action, token=None, *, timeout=12):
+    connection = HTTPConnection("127.0.0.1", 5174, timeout=timeout)
     try:
         headers = {"X-KY-Bench": "1"}
         if token:

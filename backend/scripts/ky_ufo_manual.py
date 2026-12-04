@@ -2,7 +2,8 @@
 import socket
 import time
 
-from scripts.ky_ufo_bench import GL_FIXED_HEIGHT, gl_encoder_model, verify_peer
+from scripts.ky_ufo_bench import verify_peer
+from scripts.ky_ufo_gl import AXES, CENTERED, MOTOR_STOP, control_packet, stick_axes
 from scripts.ky_ufo_source import HEARTBEAT, KY_GL_IDS, KY_TC_IDS, VIDEO_PEER, camera_local_address
 
 
@@ -22,21 +23,16 @@ class ManualLink:
 
     def __init__(self):
         self.link = None
+        self.neutral = control_packet()
+        self.cutoff = control_packet(command=MOTOR_STOP)
         self.frames = 0
         self._cutoffs_pending = 0
 
-    def open(self):
+    def open(self, *, address=None):
         if self.link is not None:
             raise RuntimeError("Manual control is already connected.")
-        address = camera_local_address()
-        self.encoder, self.model = gl_encoder_model()
-        self.neutral = self.encoder.build_control_packet(self.model)
-        self.model.emergency_stop()
-        self.cutoff = self.encoder.build_control_packet(self.model)
-        if (len(self.neutral) != 21 or len(self.cutoff) != 21
-                or self.neutral[3:9] != bytes([128, 128, 128, 128, 0, GL_FIXED_HEIGHT])
-                or self.cutoff[3:9] != bytes([128, 128, 128, 128, 2, GL_FIXED_HEIGHT])):
-            raise RuntimeError("Unexpected GL stick encoder. Manual control cancelled.")
+        if address is None:
+            address = camera_local_address()
         self.link = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.frames = 0
         self._cutoffs_pending = 0
@@ -70,6 +66,15 @@ class ManualLink:
             self.link.send(HEARTBEAT)
             self.last_heartbeat = now
 
+    def transmit(self, packet):
+        """Send one frame while the verified peer continues to answer."""
+        self._check_peer(time.monotonic())
+        self.link.send(packet)
+
+    def stop_motors(self):
+        """Try the cutoff even if the last heartbeat has expired."""
+        self.link.send(self.cutoff)
+
     def step(self, keys, travel=25):
         if self.link is None:
             raise RuntimeError("Manual control is disconnected.")
@@ -81,26 +86,19 @@ class ManualLink:
                 raise ValueError("Unsupported stick travel.")
             now = time.monotonic()
             self._check_peer(now)
-            center = self.model.center_value
-            higher = (self.model.max_control_value - center) * travel // 100
-            lower = (center - self.model.min_control_value) * travel // 100
-            axes = {}
-            for axis, (negative, positive) in KEYS_BY_AXIS.items():
-                direction = int(positive in keys) - int(negative in keys)
-                value = center + direction * (higher if direction > 0 else lower)
-                setattr(self.model, axis, value)
-                axes[axis] = value
+            values = stick_axes(KEYS_BY_AXIS, keys, travel)
 
-            if any(value != center for value in axes.values()):
+            if values != CENTERED:
                 self._cutoffs_pending = CUTOFF_REPEATS
-                self.link.send(self.encoder.build_control_packet(self.model))
+                self.link.send(control_packet(values))
                 self.frames += 1
             elif self._cutoffs_pending:
                 self.link.send(self.cutoff)
                 self._cutoffs_pending -= 1
             elif not self.frames:
                 self.link.send(self.neutral)
-            return {"frames": self.frames, "axes": axes, "reply_age_s": round(now - self.last_reply, 2)}
+            return {"frames": self.frames, "axes": dict(zip(AXES, values)),
+                    "reply_age_s": round(now - self.last_reply, 2)}
         except BaseException:
             self.close()
             raise

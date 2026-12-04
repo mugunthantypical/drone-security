@@ -1,0 +1,399 @@
+"""Local KY UFO GL keyboard controller and optional RTSP preview."""
+from __future__ import annotations
+
+import argparse
+from contextlib import ExitStack, contextmanager
+from http.client import HTTPException
+from pathlib import Path
+from queue import Empty, SimpleQueue
+from subprocess import TimeoutExpired
+import sys
+import threading
+import time
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.ky_ufo_bench import viewer_request
+from scripts.ky_ufo_gl import (
+    CENTERED, GYRO_CORRECTION, MOTOR_STOP, ONE_KEY_ACTION, control_packet, stick_axes,
+)
+from scripts.ky_ufo_manual import CUTOFF_REPEATS, ManualLink
+from scripts.ky_ufo_source import HOST, VIDEO_PEER, KyUfoCameraSource, drone_network
+
+
+KEYS_BY_AXIS = {
+    "roll": ("left", "right"),
+    "pitch": ("down", "up"),
+    "throttle": ("s", "w"),
+    "yaw": ("a", "d"),
+}
+STICK_KEYS = frozenset(key for pair in KEYS_BY_AXIS.values() for key in pair)
+ACTION_KEYS = frozenset("gtl")
+INTERVAL = 0.05  # GL stick cadence of the reference controller.
+COMMAND_FRAMES = 20
+INPUT_TIMEOUT = 0.3
+BENCH_TRAVEL = 25
+
+
+def verified_route():
+    adapter, address, gateway = drone_network()
+    if gateway != HOST:
+        raise ValueError(f"{adapter} uses {gateway}:8800. That is a separate native session protocol.")
+    return adapter, address
+
+
+class OperatorInput:
+    """Share the current pressed keys and new command presses with the sender."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._keys = set()
+        self._actions = set()
+        self._updated = time.monotonic()
+
+    def key(self, key, pressed):
+        with self._lock:
+            if pressed:
+                if key in ACTION_KEYS and key not in self._keys:
+                    self._actions.add(key)
+                self._keys.add(key)
+            else:
+                self._keys.discard(key)
+
+    def refresh(self):
+        with self._lock:
+            self._updated = time.monotonic()
+
+    def clear(self):
+        with self._lock:
+            self._keys.clear()
+            self._actions.clear()
+
+    def read(self, now):
+        with self._lock:
+            if now - self._updated >= INPUT_TIMEOUT:
+                raise RuntimeError("Keyboard updates stopped.")
+            actions, self._actions = self._actions, set()
+            return self._keys & STICK_KEYS, actions
+
+
+class BenchCommands:
+    def __init__(self):
+        self.calibration_sent = False
+        self.takeoff_requested = False
+        self.flag = 0
+        self.remaining = 0
+
+    def frame(self, keys, actions):
+        """Return the axes, flag and any status from this operator sample."""
+        status = ""
+        if self.remaining:
+            return CENTERED, self.flag, status
+        if self.flag:
+            self.flag = 0
+            return CENTERED, 0, status  # Separate consecutive one-key sequences.
+        if actions and not keys:
+            if actions == {"g"} and not self.takeoff_requested:
+                self.calibration_sent = False
+                self.flag = GYRO_CORRECTION
+                status = "Sending GL gyro correction."
+            elif actions == {"t"} and self.calibration_sent and not self.takeoff_requested:
+                self.takeoff_requested = True
+                self.flag = ONE_KEY_ACTION
+                status = "Sending takeoff request. Check the aircraft's response."
+            elif actions == {"l"} and self.takeoff_requested:
+                self.takeoff_requested = False
+                self.flag = ONE_KEY_ACTION
+                self.calibration_sent = False
+                status = "Sending the shared one-key command. Check the aircraft's response."
+            else:
+                status = "Use G before T. Use L only if the aircraft responded to T."
+            if self.flag:
+                self.remaining = COMMAND_FRAMES
+                return CENTERED, self.flag, status
+        return stick_axes(KEYS_BY_AXIS, keys, BENCH_TRAVEL), 0, status
+
+    def sent(self):
+        if self.remaining:
+            self.remaining -= 1
+            if self.remaining == 0 and self.flag == GYRO_CORRECTION:
+                self.calibration_sent = True
+
+
+@contextmanager
+def pause_viewer(stop, updates):
+    """Keep the old viewer paused until the combined session releases RTSP."""
+    try:
+        lease = viewer_request("pause")
+    except ConnectionRefusedError:
+        yield
+        return
+    token = lease.get("token")
+    if not isinstance(token, str) or not token:
+        raise RuntimeError("The browser viewer did not return a camera lease.")
+    renewal_stop = threading.Event()
+
+    def renew():
+        while not renewal_stop.wait(5):
+            try:
+                viewer_request("pause", token, timeout=2)
+            except (OSError, HTTPException, RuntimeError, ValueError):
+                updates.put(("status", "Lost the browser camera lease. Ending the control session."))
+                stop.set()
+                return
+
+    renewal = None
+    try:
+        viewer_request("pause", token, timeout=2)
+        renewal = threading.Thread(target=renew)
+        renewal.start()
+        yield
+    finally:
+        renewal_stop.set()
+        if renewal is not None:
+            renewal.join()
+        try:
+            viewer_request("resume", token)
+        except (OSError, HTTPException, RuntimeError, ValueError):
+            updates.put(("status", "The browser viewer will retry when its camera lease expires."))
+
+
+class CameraPreview:
+    def __init__(self):
+        self.frame = None
+
+    def run(self, stop, updates):
+        try:
+            import cv2
+        except ImportError:
+            updates.put(("camera", "OpenCV is required for the RTSP preview."))
+            return
+
+        source = KyUfoCameraSource(external_keepalive=True)
+        try:
+            while not stop.is_set():
+                if source.open():
+                    while not stop.is_set():
+                        frame = source.read_frame()
+                        if frame is None:
+                            break
+                        height, width = frame.shape[:2]
+                        scale = min(640 / width, 360 / height, 1)
+                        if scale < 1:
+                            frame = cv2.resize(frame, (max(1, int(width * scale)), max(1, int(height * scale))),
+                                               interpolation=cv2.INTER_AREA)
+                        ok, ppm = cv2.imencode(".ppm", frame)
+                        if ok:
+                            self.frame = ppm.tobytes()
+                self.frame = None
+                updates.put(("camera", source.message))
+                stop.wait(1)
+        finally:
+            self.frame = None
+            source.close()
+
+
+def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=None):
+    """Own the UDP socket and transmit current input at the GL cadence."""
+    link = None
+    camera = None
+    armed = False
+    movement_requested = False
+    commands = BenchCommands()
+    latest_log = None
+    next_log = next_frame = time.monotonic()
+    label = "TX" if live else "Preview"
+    end_message = "Controls ended."
+    resources = ExitStack()
+    try:
+        if live:
+            adapter, address = verified_route()
+            resources.enter_context(pause_viewer(stop, updates))
+            link = ManualLink()
+            link.open(address=address)
+            if stop.is_set():
+                return
+            operator.clear()
+            updates.put(("status", f"GL 101 replied via {adapter} ({address}). Controls live."))
+            if preview is not None:
+                camera = threading.Thread(target=preview.run, args=(stop, updates), daemon=True)
+                camera.start()
+        else:
+            updates.put(("status", "Preview active. No packets are sent."))
+        armed = True
+        while not stop.is_set():
+            now = time.monotonic()
+            keys, actions = operator.read(now)
+            axes, flag, status = commands.frame(keys, actions)
+            if status:
+                updates.put(("status", status))
+            packet = control_packet(axes, flag)
+            movement_requested |= axes != CENTERED or flag == ONE_KEY_ACTION
+            if link is not None:
+                link.transmit(packet)
+            commands.sent()
+
+            # Keep one representative packet per second. A command packet takes
+            # precedence over stick motion, which takes precedence over idle.
+            rank = 2 if flag else int(axes != CENTERED)
+            if latest_log is None or rank >= latest_log[0]:
+                latest_log = (rank, packet)
+            if now >= next_log:
+                updates.put(("packet", f"{label}  {latest_log[1].hex(' ')}"))
+                next_log = now + 1
+                latest_log = None
+
+            next_frame += INTERVAL
+            after_send = time.monotonic()
+            if next_frame <= after_send:
+                next_frame = after_send + INTERVAL
+            stop.wait(next_frame - after_send)
+    except (OSError, HTTPException, ValueError, RuntimeError, TimeoutExpired) as exc:
+        end_message = str(exc) or type(exc).__name__
+    finally:
+        stop.set()
+        if link is not None:
+            if armed and (movement_requested or cutoff_requested.is_set()):
+                sent = 0
+                for _ in range(CUTOFF_REPEATS):
+                    try:
+                        link.stop_motors()
+                        sent += 1
+                    except OSError:
+                        pass
+                    time.sleep(INTERVAL)
+                suffix = f" Cutoff frames sent: {sent}."
+                if sent:
+                    suffix += f" {link.cutoff.hex(' ')}"
+                end_message += suffix
+            link.close()
+        if camera is not None:
+            camera.join()
+        resources.close()
+        updates.put(("ended", end_message))
+
+
+def run_window(*, live, video):
+    import tkinter as tk
+    from tkinter import ttk
+
+    root = tk.Tk()
+    root.title("KY UFO keyboard controller")
+    root.minsize(520, 220)
+    panel = ttk.Frame(root, padding=16)
+    panel.pack(fill="both", expand=True)
+    status = tk.StringVar(value="Ready for a propeller-free bench check." if live else "Ready for preview.")
+    packet = tk.StringVar()
+    ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
+    ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
+    ttk.Label(panel, text="G calibrate   T takeoff request   L shared takeoff/land command   Space/Esc cutoff").pack(anchor="w")
+    ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
+    picture = ttk.Label(panel)
+    preview = CameraPreview() if video else None
+    if video:
+        picture.pack(pady=(8, 0))
+    operator, stop, cutoff = OperatorInput(), threading.Event(), threading.Event()
+    updates = SimpleQueue()
+    worker = None
+    image_bytes = None
+
+    def start():
+        nonlocal worker
+        start_button.configure(state="disabled")
+        root.focus_set()
+        operator.refresh()
+        worker = threading.Thread(target=send_loop, args=(operator, stop, cutoff, updates),
+                                  kwargs={"live": live, "preview": preview})
+        worker.start()
+
+    def key(event, pressed):
+        if worker is None or stop.is_set():
+            return None
+        name = event.keysym.lower()
+        if pressed and name in {"space", "escape"}:
+            cutoff.set()
+            stop.set()
+            return "break"
+        if name in STICK_KEYS or name in ACTION_KEYS:
+            operator.key(name, pressed)
+            return "break"
+        return None
+
+    def update():
+        nonlocal image_bytes
+        if worker is not None and not stop.is_set():
+            if root.focus_get() is None or root.state() == "iconic":
+                stop.set()
+            else:
+                operator.refresh()
+        while True:
+            try:
+                kind, message = updates.get_nowait()
+            except Empty:
+                break
+            if kind == "packet":
+                packet.set(message)
+                print(message, flush=True)
+            elif kind == "camera":
+                picture.configure(text=message)
+            else:
+                status.set(message)
+                print(message, flush=True)
+        if preview is not None and (frame := preview.frame) is not image_bytes:
+            image_bytes = frame
+            picture.image = tk.PhotoImage(data=frame, format="PPM") if frame else None
+            picture.configure(image=picture.image or "", text="")
+        root.after(25, update)
+
+    def check_focus():
+        if worker is not None and root.focus_get() is None:
+            stop.set()
+
+    def close():
+        stop.set()
+        if worker is not None and worker.is_alive():
+            status.set("Closing the control session…")
+            root.after(50, close)
+        else:
+            root.destroy()
+
+    start_button = ttk.Button(panel, text="Enable bench controls" if live else "Start keyboard preview", command=start)
+    start_button.pack(anchor="w", pady=(10, 0))
+    root.bind("<KeyPress>", lambda event: key(event, True))
+    root.bind("<KeyRelease>", lambda event: key(event, False))
+    root.bind("<FocusOut>", lambda _: root.after_idle(check_focus))
+    root.protocol("WM_DELETE_WINDOW", close)
+    root.after(25, update)
+    try:
+        root.mainloop()
+    finally:
+        stop.set()
+        if worker is not None:
+            worker.join()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="verify the adapter and GL heartbeat only")
+    mode.add_argument("--live", action="store_true", help="enable the option to start a propeller-free bench session")
+    parser.add_argument("--no-video", action="store_true", help="use the live controls without opening RTSP")
+    args = parser.parse_args(argv)
+    if args.check:
+        adapter, address = verified_route()
+        link = ManualLink()
+        try:
+            link.open(address=address)
+            print(f"{adapter} {address} → {VIDEO_PEER[0]}:{VIDEO_PEER[1]} · GL 101 replied.")
+        finally:
+            link.close()
+        return
+    run_window(live=args.live, video=args.live and not args.no_video)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, TimeoutExpired, KeyboardInterrupt) as exc:
+        raise SystemExit(str(exc)) from None
