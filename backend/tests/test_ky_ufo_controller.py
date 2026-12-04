@@ -19,7 +19,7 @@ def test_requested_keyboard_layout(key, expected):
     assert stick_axes(controller.KEYS_BY_AXIS, {key}, 25) == expected
 
 
-def test_one_key_requests_require_completed_calibration_and_use_the_same_flag():
+def test_takeoff_requires_completed_calibration():
     state = controller.BenchCommands()
     assert state.frame(set(), {"t"})[1] == 0
     assert state.frame({"w"}, {"g"})[1] == 0
@@ -32,7 +32,7 @@ def test_one_key_requests_require_completed_calibration_and_use_the_same_flag():
     for _ in range(20):
         state.sent()
     assert state.frame(set(), set())[:2] == (CENTERED, 0)
-    assert state.frame(set(), {"l"})[:2] == (CENTERED, ONE_KEY_ACTION)
+    assert state.frame(set(), {"l"})[:2] == (CENTERED, 0)
     assert control_packet(command=GYRO_CORRECTION) == bytes.fromhex(
         "03 66 14 80 80 80 80 04 02 00 00 00 00 00 00 00 00 00 00 06 99"
     )
@@ -84,7 +84,7 @@ def test_v_and_s_alone_transmit_identical_descent_frames():
         assert control_packet(s_axes, s_flag) == control_packet(v_axes, v_flag)
 
 
-def test_explicit_land_interrupts_v_after_takeoff_and_requires_new_v_press():
+def test_l_never_sends_one_key_action_even_with_v_held():
     state = controller.BenchCommands()
     assert state.frame({"v"}, {"l"})[1] == 0
     state.calibration_sent = True
@@ -93,14 +93,12 @@ def test_explicit_land_interrupts_v_after_takeoff_and_requires_new_v_press():
         state.sent()
     assert state.frame(set(), set())[:2] == (CENTERED, 0)
     assert state.frame({"v"}, set())[0][2] < 128
-    for tick in range(20):
-        actions = {"l"} if tick == 0 else set()
-        assert state.frame({"v"}, actions)[:2] == (CENTERED, ONE_KEY_ACTION)
-        state.sent()
-    assert state.frame({"v"}, set())[:2] == (CENTERED, 0)
-    assert state.frame({"v"}, set())[:2] == (CENTERED, 0)
-    assert state.frame(set(), set())[:2] == (CENTERED, 0)
-    assert state.frame({"v"}, set())[0][2] < 128
+    axes, flag, message = state.frame({"v"}, {"l"})
+    assert axes == (128, 128, 120, 128)
+    assert flag == 0
+    assert "L is disabled" in message
+    assert state.frame(set(), {"l", "t"})[:2] == (CENTERED, 0)
+    assert state.frame(set(), {"t"})[:2] == (CENTERED, 0)
 
 
 def test_arrow_keys_reach_wider_range_with_throttle_and_yaw_centered():

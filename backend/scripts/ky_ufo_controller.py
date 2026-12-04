@@ -86,7 +86,6 @@ class BenchCommands:
         self.flag = 0
         self.remaining = 0
         self.sticks = CENTERED
-        self.wait_for_v_release = False
 
     def sticks_for(self, keys):
         if "v" in keys:
@@ -107,17 +106,15 @@ class BenchCommands:
 
     def frame(self, keys, actions):
         """Return the axes, flag and any status from this operator sample."""
-        if self.wait_for_v_release:
-            self.wait_for_v_release = "v" in keys
-            keys = keys - {"v"}
-        status = ""
+        landing_disabled = "l" in actions
+        status = "L is disabled. This controller has no verified landing command." if landing_disabled else ""
         if self.remaining:
             self.sticks = CENTERED
             return CENTERED, self.flag, status
         if self.flag:
             self.flag = 0
             return CENTERED, 0, status  # Separate consecutive one-key sequences.
-        if actions and (not keys or (actions == {"l"} and keys == {"v"})):
+        if actions and not keys and not landing_disabled:
             if actions == {"g"} and not self.takeoff_requested:
                 self.calibration_sent = False
                 self.flag = GYRO_CORRECTION
@@ -126,14 +123,8 @@ class BenchCommands:
                 self.takeoff_requested = True
                 self.flag = ONE_KEY_ACTION
                 status = "Sending takeoff request. Check the aircraft's response."
-            elif actions == {"l"} and self.takeoff_requested:
-                self.takeoff_requested = False
-                self.flag = ONE_KEY_ACTION
-                self.calibration_sent = False
-                self.wait_for_v_release = "v" in keys
-                status = "Sending the landing request. Check the aircraft's response."
             else:
-                status = "Use G before T. Use L only if the aircraft responded to T."
+                status = "Use G before T with the drone on the ground."
             if self.flag:
                 self.sticks = CENTERED
                 self.remaining = COMMAND_FRAMES
@@ -263,7 +254,7 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
             if flag != reported_flag:
                 reported_flag = flag
                 if flag:
-                    action = "G gyro correction" if flag == GYRO_CORRECTION else "T/L one-key action"
+                    action = "G gyro correction" if flag == GYRO_CORRECTION else "T takeoff request"
                     updates.put(("command", f"{label} {action}. {packet.hex(' ')}"))
             if flag == GYRO_CORRECTION and commands.remaining == 0:
                 updates.put(("status", "G sequence complete. T is ready."))
@@ -325,8 +316,8 @@ def run_window(*, live, video):
     last_command = tk.StringVar()
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
-    ttk.Label(panel, text="G calibrate   T takeoff request   L shared takeoff/land command   Space/Esc cutoff").pack(anchor="w")
-    ttk.Label(panel, text="Hold V to descend. Press L once while airborne to request landing.").pack(anchor="w", pady=(4, 0))
+    ttk.Label(panel, text="G calibrate   T takeoff request   L disabled   Space/Esc cutoff").pack(anchor="w")
+    ttk.Label(panel, text="Hold V for manual descent. Landing from the laptop is unverified.").pack(anchor="w", pady=(4, 0))
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)

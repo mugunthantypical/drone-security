@@ -51,7 +51,9 @@ On December 5, a USB trace of the KY UFO iPhone app showed throttle and yaw reac
 
 The operator reported weak arrow-key movement at 109–146. Increased the standalone controller's pitch and roll range to 97–156. The existing ramp reaches the new arrow limits within eight frames. Physical response at the new arrow range is unverified.
 
-The operator confirmed the revised W/S and arrow speed and observed slow V descent followed by a rise after floor contact. Added a [flight test log](hardware/ky-ufo-flight-log.md) and tested an operator-controlled handoff from held V to an explicit L request. The cause of the rise and the result of that handoff in flight remain unverified.
+The operator confirmed the revised W/S and arrow speed and observed slow V descent followed by a rise after floor contact. An intermediate controller version supported an explicit L request during V descent. Packet tests verified the requested command. The cause of the rise remains unverified. [Flight test log](hardware/ky-ufo-flight-log.md)
+
+The operator later reported a sudden climb, forward movement and a crash after pressing L at low altitude. Disabled the standalone L action and withdrew the previous landing instructions. V continues to request manual descent. The next steps are a powered-off crash inspection and independent evidence of how the stock app handles landing. A reliable soft landing from the laptop remains unverified.
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

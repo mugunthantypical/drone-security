@@ -4,7 +4,9 @@ See the [flight test log](ky-ufo-flight-log.md) for the operator's observations,
 
 ## Standalone keyboard controller with camera
 
-**Verified on December 4, 2026.** The operator got a motor response from the laptop by pressing **G**, then **T** promptly after calibration. In flight, all four arrow keys produced movement, with **↑/↓** moving the aircraft forward and backward. The operator reported that **L** worked and **Esc** cut motor power. A soft touchdown is still unverified.
+**After the crash, keep the drone powered off for inspection.** The operator reported that pressing **L** at low altitude was followed by a sudden climb, forward movement and a crash. An earlier report that **L** worked did not establish a reliable landing. The standalone controller now displays a status message when **L** is pressed and sends no landing action. The cause of the crash and a reliable soft landing remain unverified. Inspect the aircraft before any further flight. The next landing evidence should come from the stock KY UFO app independently of the laptop controller.
+
+On December 4, 2026, the operator got a motor response from the laptop by pressing **G**, then **T** promptly after calibration on the ground. In flight, all four arrow keys produced movement, with **↑/↓** moving the aircraft forward and backward. **Esc** cut motor power.
 
 **Throttle and yaw, December 5, 2026.** The operator previously saw no response to **W/S**, **A/D**, or **V** at laptop stick values of 109–146. A USB recording of the KY UFO iPhone app showed both throttle and yaw reaching 0 and 255 during left-stick input. Neutral was 128. Pitch and roll stayed centered during those samples, and the two GL flag bytes were `00 02`. The operator used both sticks to stabilize the aircraft. The trace also showed separate pitch and roll corrections later in the flight.
 
@@ -27,11 +29,11 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | ← / → | Roll left / right |
 | Hold V | Request straight descent with pitch, roll and yaw centered |
 | G | Request gyro correction on the ground |
-| T | Request the shared takeoff/land action after the gyro sequence finishes |
-| L | Request the same action again only after observing that T worked |
+| T | Ground startup only. Request takeoff after the gyro sequence finishes |
+| L | Disabled. Displays a status message |
 | Space / Esc | Request motor cutoff and end the session |
 
-Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** alone, with pitch, roll and yaw centered. The controller has no altitude or touchdown feedback. While airborne, pressing **L** once sends the shared takeoff/land action and overrides a held **V**. The held **V** stays suppressed until released. **Space / Esc** cuts motor power.
+Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** alone, with pitch, roll and yaw centered. The controller has no altitude or touchdown feedback. **Space / Esc** cuts motor power immediately.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 
