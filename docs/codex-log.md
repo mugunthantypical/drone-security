@@ -43,6 +43,8 @@ Saved the KY UFO handoff after the final iPhone trace. USB was still connected, 
 
 Added a standalone KY UFO keyboard controller with a GL packet encoder, a 20 Hz neutral and stick loop, an adapter and heartbeat check, and the existing RTSP feed. Compared both proposed protocols with the phone trace. Tests verify the observed neutral packet and checksum, key mappings, cutoff, and shared camera lease.
 
+The operator confirmed a motor response from the standalone KY UFO keyboard controller by pressing G, then T promptly after the gyro sequence. Recorded the working sequence in the hardware guide.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

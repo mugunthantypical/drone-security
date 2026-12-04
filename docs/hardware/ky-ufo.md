@@ -2,6 +2,8 @@
 
 ## Standalone keyboard controller with camera
 
+**Verified on December 4, 2026.** The operator got a motor response from the laptop by pressing **G**, waiting for **G sequence complete. T is ready.**, then pressing **T** promptly. The test confirms motor response during the bench check. Flight and landing remain unverified.
+
 Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
 
 ```powershell
