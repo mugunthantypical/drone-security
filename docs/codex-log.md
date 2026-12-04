@@ -39,6 +39,8 @@ The Windows viewer received video and GL ID 101 but recorded no browser manual s
 
 Traced 299 movement packets from the real keyboard session. Matched the GL fixed-height flag and checksum to the published FLOW-UFO client and added byte-for-byte tests. On the secured aircraft, the repeated ten-packet low-throttle test produced no visible shaft movement. The camera resumed after the check.
 
+Saved the KY UFO handoff after the final iPhone trace. USB was still connected, the drone Wi-Fi was absent from the Windows scan, and the trace captured no stick changes after the restart.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

@@ -1,5 +1,11 @@
 # KY UFO camera on Windows
 
+## Paused on December 4, 2026
+
+The Windows viewer had working video before the last restart. The laptop's corrected stick packets still produced no visible shaft movement. The iPhone moved the motors in an earlier test, then stopped responding to stick input before the final restart. After that restart, the iPhone was still connected to Windows over USB, but Windows could no longer see `FLOW-UFO-303570`. The app trace captured no stick changes and has ended.
+
+To resume, check that the iPhone can see `FLOW-UFO-303570` and show live video in KY UFO. Then capture the first successful **Start → Flight mode → stick up** sequence over USB with the laptop off the drone Wi-Fi. The earlier trace matched the laptop's centered packet, so the missing evidence is what the app sends when the motors actually start.
+
 The phone app showed video while connected to `FLOW-UFO-303570`. The iPhone reported its address as `192.168.1.100` and the drone gateway as `192.168.1.1`. On December 4, the Windows viewer decoded video from this aircraft at `rtsp://192.168.1.1:7070/webcam`. Returning to the home network put the viewer back into its waiting state. [OpenIPC camera compatibility notes](https://github.com/OpenIPC/decoder/blob/v2/docs/toys.md#ky-ufo-rtsp-toys)
 
 1. While online, start the viewer from the repository root in PowerShell. It uses the project backend environment with the camera dependencies installed.
