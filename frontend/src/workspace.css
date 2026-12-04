@@ -545,23 +545,6 @@ button:not(:disabled), summary, a {
   border-radius: 6px;
 }
 
-.event-log {
-  padding: 12px 16px;
-  margin-top: 18px;
-}
-
-.event-log summary {
-  font-size: 13px;
-}
-
-.event-log ol,.event-log p {
-  font: 11px/1.65 var(--mono);
-  color: var(--muted);
-  margin-top: 10px;
-  max-height: 220px;
-  overflow: auto;
-}
-
 .skip-link {
   position: absolute;
   left: 9px;

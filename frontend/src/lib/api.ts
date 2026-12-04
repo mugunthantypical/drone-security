@@ -48,7 +48,13 @@ export const api = {
   reconnectCamera: (id: string) => req<CameraStatus>(`/api/cameras/${id}/reconnect`, { method: "POST" }),
   status: () => req<Status>("/api/status"),
   plan: () => req<PlanItem[]>("/api/plan"),
-  incidents: () => req<Incident[]>("/api/incidents"),
+  async liveIncidents() {
+    const reports = await req<Incident[]>("/api/incidents?live_only=true", { cache: "no-store" });
+    // Older backends ignore the query parameter. Only accept a verified camera origin.
+    return reports.filter(report => report.capture_source === "drone_camera" ||
+      (Boolean(report.camera_id?.trim()) &&
+       (report.capture_source == null || report.capture_source === "fixed_camera")));
+  },
   responseSettings: (signal?: AbortSignal) => req<ResponseSettings>("/api/response/settings", { cache: "no-store", signal }),
   reportGunfire: (id: string) => req<Incident>(`/api/incidents/${encodeURIComponent(id)}/report-gunfire`, {
     method: "POST", body: JSON.stringify({ confirmed: true }),

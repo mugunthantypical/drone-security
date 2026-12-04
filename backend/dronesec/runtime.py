@@ -14,7 +14,7 @@ from .config import load_mission, load_settings, load_yaml, resolve_path
 from .drone import make_drone
 from .incidents.manager import IncidentManager
 from .mission.planner import MissionPlanner
-from .models import Severity
+from .models import CaptureSource, Severity
 from .notify.base import AlarmNotifier, ConsoleNotifier, Notifier
 from .risk.engine import RiskEngine
 from .safety.guard import SafetyGuard
@@ -58,16 +58,19 @@ def build(overrides: dict[str, Any] | None = None, *, scenario: str | None = Non
     drone = make_drone(mode, s, clock)
 
     perception: Perception
+    capture_source: CaptureSource
     if mode == "sim":
         scenarios = load_yaml("scenarios.yaml")["scenarios"]
         name = scenario or s["scenario"]
         perception = ScriptedPerception(scenarios[name], clock)
+        capture_source = "scripted_sim"
     else:
         from .vision.pipeline import VisionPerception
         from .vision.sources import DroneSource, VideoSource
         if mode == "replay" and not video:
             raise ValueError("replay mode needs --video <file.mp4 | 0 for webcam>")
         source = VideoSource(video) if video else DroneSource(drone)
+        capture_source = "video_input" if video else "drone_camera"
         perception = VisionPerception(source, s["vision"])
 
     notifiers: list[Notifier] = []
@@ -90,7 +93,8 @@ def build(overrides: dict[str, Any] | None = None, *, scenario: str | None = Non
 
     incidents = IncidentManager(store, resolve_path(s["storage"]["evidence_dir"]), notifiers,
                                 Severity(n.get("min_severity", "warning")), summarizer,
-                                camera_notifiers=camera_notifiers, camera_telegram_enabled=bool(n.get("telegram")))
+                                camera_notifiers=camera_notifiers, camera_telegram_enabled=bool(n.get("telegram")),
+                                patrol_capture_source=capture_source)
     agent = SecurityAgent(drone=drone, perception=perception, guard=SafetyGuard(s["safety"]),
                           risk=RiskEngine(s["risk"], BadgeRegistry(load_yaml("authorized_registry.yaml"))),
                           incidents=incidents, planner=MissionPlanner(s["adapt"], store), store=store,

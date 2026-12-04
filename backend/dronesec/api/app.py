@@ -157,8 +157,8 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
                  "why": p.why} for p in rt.agent.planner.plan(rt.mission())]
 
     @app.get("/api/incidents")
-    async def incidents():
-        return rt.store.incidents()
+    async def incidents(live_only: bool = False):
+        return rt.store.incidents(live_only=live_only)
 
     def reviewable_incident(incident_id: str, request: Request) -> Incident:
         incident = rt.store.incident(incident_id)

@@ -31,8 +31,7 @@ npm install
 npm run dev                                          # http://localhost:5173
 ```
 
-Open **Drone operations** and click **Start patrol**, watch the incidents arrive, press **Confirm** or **False alarm**,
-and the "Next patrol plan" table updates. `rm data/dronesec.db` resets learned state.
+Open **Drone operations** and click **Start patrol** to watch the simulator. Use `python -m dronesec adapt-demo` to see how feedback changes the next patrol plan.
 
 Scenarios (`config/scenarios.yaml`): `intrusion`, `unverified`, `loitering`,
 `unregistered`, `authorized`, `full_demo`, `quiet`. Pick one with
@@ -64,7 +63,7 @@ The four **Pan / tilt** arrows move a compatible camera one step. A local agent 
 
 Each connected fixed camera checks for a person and a gun-shaped object in the same frame. When observations persist for the configured interval, the agent creates a timestamped incident, saves the triggering frame locally and routes a text alert to configured staff. Continuous sightings produce one report until the scene clears. Recognized reference bubble guns are excluded. Everyday objects and unrecognized toys may trigger a report. Monitoring runs while the backend is active, including when the dashboard is closed. The thresholds and timing are in `config/settings.yaml`.
 
-**Agent decisions** shows the observation, rule, staff delivery records and operator review. Use **Acknowledge**, **Confirm** or **False alarm** to record the review. **Download report** exports a text copy. A staff member who has independently verified gunfire can record that fact. **Open police dialer** hands the site's configured number to the device's calling app. **Record police contact** records the operator's separate confirmation of an actual call.
+**Agent decisions** lists reports from saved live cameras and verified onboard drone capture. Each report shows the evidence and decision details recorded for that incident. Simulation, video replay and older patrols with unknown capture sources stay in the incident history available through `GET /api/incidents`. Use **Acknowledge**, **Confirm** or **False alarm** to record the review. **Download report** exports a text copy. A staff member who has independently verified gunfire can record that fact. **Open police dialer** hands the site's configured number to the device's calling app. **Record police contact** records the operator's separate confirmation of an actual call.
 
 Enter these settings in the project's private `.env` and restart the backend to apply them.
 

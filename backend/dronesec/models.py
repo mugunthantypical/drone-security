@@ -193,6 +193,9 @@ class CameraDecisionTrace(BaseModel):
     object_threshold: float
 
 
+CaptureSource = Literal["fixed_camera", "drone_camera", "scripted_sim", "video_input"]
+
+
 class Incident(BaseModel):
     id: str
     mission_id: str
@@ -209,6 +212,7 @@ class Incident(BaseModel):
     summary: str | None = None     # optional LLM-written narrative
     status: str = "open"           # open | acknowledged | confirmed | dismissed
     camera_id: str | None = None
+    capture_source: CaptureSource | None = None
     notified: list[str] = Field(default_factory=list)
     staff_deliveries: dict[StaffRole, StaffDelivery] | None = None
     decision_trace: CameraDecisionTrace | None = None

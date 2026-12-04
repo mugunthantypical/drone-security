@@ -38,6 +38,7 @@ export interface Incident {
   id: string;
   mission_id: string;
   camera_id?: string | null;
+  capture_source?: "fixed_camera" | "drone_camera" | "scripted_sim" | "video_input" | null;
   created_at: number;
   checkpoint_id: string;
   zone: string;

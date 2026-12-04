@@ -19,6 +19,7 @@ it becomes a slide.
 | 2026-12-03 | Arvind | Add an independent aesthetic overlay and an optional faster review switch | Local arrival labels, object and access cues, session-scoped Pulse processing and tests for timing, opt-in and provider fallback | Yes |
 | 2026-12-04 | Codex | Report possible firearm sightings at an entrance and alert staff | Added same-frame local monitoring, snapshot reports, operator review and role-based Telegram delivery for security and the manager | Yes |
 | 2026-12-04 | Bella | Separate surveillance, agent decisions and drone operations | Added three navigable dashboard views, equipment artwork, auditable detection rules and staff delivery, operator-reported gunfire and a site-configured police dialer | Yes |
+| 2026-12-04 | Bella | Show actual camera and drone incidents in Agent decisions | Filtered the dashboard by recorded camera source, removed canned decision text and kept historical reports available through the API | Yes |
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

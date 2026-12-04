@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import JSON, Float, Integer, String, create_engine, func, or_, select, update
+from sqlalchemy import JSON, Float, Integer, String, and_, create_engine, func, or_, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from ..models import Adaptation, Feedback, Incident, PoliceContactReason, SavedCamera, StaffDelivery, StaffRole
@@ -124,9 +124,16 @@ class Store:
             row = s.get(IncidentRow, incident_id)
             return Incident(**row.data) if row else None
 
-    def incidents(self, limit: int = 50) -> list[Incident]:
+    def incidents(self, limit: int = 50, *, live_only: bool = False) -> list[Incident]:
+        statement = select(IncidentRow)
+        if live_only:
+            camera_id = func.json_extract(IncidentRow.data, "$.camera_id")
+            capture_source = func.json_extract(IncidentRow.data, "$.capture_source")
+            fixed_camera = and_(func.trim(camera_id) != "",
+                                or_(capture_source.is_(None), capture_source == "fixed_camera"))
+            statement = statement.where(or_(fixed_camera, capture_source == "drone_camera"))
         with Session(self.engine) as s:
-            rows = s.scalars(select(IncidentRow).order_by(IncidentRow.created_at.desc()).limit(limit))
+            rows = s.scalars(statement.order_by(IncidentRow.created_at.desc()).limit(limit))
             return [Incident(**r.data) for r in rows]
 
     def acknowledge_incident(self, incident_id: str) -> None:

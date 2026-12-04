@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..bus import EventBus
-from ..models import (STAFF_ROLES, CameraDecisionTrace, Incident, RiskAssessment, SavedCamera, Severity,
+from ..models import (STAFF_ROLES, CameraDecisionTrace, CaptureSource, Incident, RiskAssessment, SavedCamera, Severity,
                       StaffDelivery, StaffRole, StaffRouting)
 from ..notify.base import AlarmNotifier, ConsoleNotifier, Notifier
 from ..risk.engine import RiskEngine
@@ -30,12 +30,14 @@ class CameraIncidentNotSaved(RuntimeError):
 class IncidentManager:
     def __init__(self, store: Store, evidence_dir: Path, notifiers: list[Notifier],
                  min_notify: Severity = Severity.WARNING, summarizer: Any | None = None, *,
-                 camera_notifiers: list[TelegramNotifier] | None = None, camera_telegram_enabled: bool = False) -> None:
+                 camera_notifiers: list[TelegramNotifier] | None = None, camera_telegram_enabled: bool = False,
+                 patrol_capture_source: CaptureSource | None = None) -> None:
         self.store = store
         self.evidence_dir = evidence_dir
         self.notifiers = notifiers
         self.camera_notifiers = camera_notifiers or []
         self.camera_telegram_enabled = camera_telegram_enabled
+        self.patrol_capture_source = patrol_capture_source
         self.min_notify = min_notify
         self.summarizer = summarizer
         evidence_dir.mkdir(parents=True, exist_ok=True)
@@ -93,6 +95,7 @@ class IncidentManager:
             mission_id=camera.id,
             created_at=created_at,
             camera_id=camera.id,
+            capture_source="fixed_camera",
             checkpoint_id=camera.name,
             zone="Fixed camera",
             type="possible_firearm",
@@ -152,6 +155,7 @@ class IncidentManager:
     async def raise_incident(self, mission_id: str, a: RiskAssessment, frame: Any | None) -> Incident:
         inc = Incident(id=f"INC-{time.strftime('%H%M%S')}-{uuid.uuid4().hex[:4]}", mission_id=mission_id,
                        created_at=time.time(), checkpoint_id=a.checkpoint_id, zone=a.zone,
+                       capture_source=self.patrol_capture_source,
                        type=RiskEngine.classify(a), severity=a.severity, score=a.score,
                        track_ids=[a.track_id], explanation=a.explanation,
                        recommended_action=a.recommended_action)
