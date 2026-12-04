@@ -33,3 +33,14 @@ The held-V cutoff completes this manual descent sequence. Automatic touchdown de
 ## Steering changes awaiting an aircraft check
 
 The standalone controller now sends 78–174 for manual yaw (**A/D**) and 82 for centered descent (**V**). Ordinary throttle (**W/S**) still reaches 164/89, and the arrows reach 97–156. Inputs ramp by four units per 50 ms frame. **Q/E** replay independently measured left and right yaw durations, which the operator reads from the window after an **A** or **D** hold. There is no heading feedback. The increased yaw, stronger descent and turn angles remain unverified on the aircraft. For cutoff after a manual descent, keep **V** held and press **Space** only once the aircraft is visibly down and settled. [Measuring and using timed turns](ky-ufo.md#measuring-left-and-right-turns)
+
+## December 5, 2026 · Measuring approximate quarter turns
+
+| Trial | Battery condition | A, left | D, right |
+| --- | --- | ---: | ---: |
+| 1 | Unrecorded | 1,454 ms | 1,844 ms |
+| 2 | Fully charged, reported by operator | 1,750 ms | 1,906 ms |
+
+The operator judged 1,750 ms a good starting estimate at full charge and reported weaker flight behavior as the battery runs down. The screenshots show hold durations. The angle in each trial was judged by the operator rather than measured by the controller. Set the provisional full-battery replay values to **Q = 1,750 ms** and **E = 1,906 ms** for the local session. These are the second trial's readings. The first trial has no recorded battery condition.
+
+Repeat left and right turns from the same heading at a steady hover. Record short, about 90°, or too far for each replay. For a refined timing estimate, collect independent A and D holds that each reached about 90°, group them by battery condition, then average each direction separately. The laptop has no battery or heading telemetry for this aircraft, so it cannot compensate automatically as charge falls.
