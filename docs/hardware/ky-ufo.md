@@ -35,7 +35,7 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 
 Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** alone, with pitch, roll and yaw centered. The controller has no altitude or touchdown feedback.
 
-**Motor cutoff after a manual descent.** Wait until you can see the drone fully resting on the floor and settled. Keep **V** held and press **Space** to send the motor cutoff and end the session. **Esc** also requests immediate cutoff. A dip or momentary touch does not confirm the aircraft has settled. This sequence still needs physical verification.
+**Motor cutoff after a manual descent.** Wait until you can see the drone fully resting on the floor and settled. Keep **V** held and press **Space** to send the motor cutoff and end the session. **Esc** also requests immediate cutoff. The operator confirmed that **Space** stopped the motors cleanly while **V** was held after touchdown.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 

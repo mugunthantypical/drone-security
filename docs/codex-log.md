@@ -59,6 +59,8 @@ Recorded two distinct rises during manual descent. The first occurred near the f
 
 Recorded a trial in which the aircraft stayed on the floor after V was released and Space stopped the three lightly spinning rotors. The marked fourth rotor stayed still at idle. Its startup response and cause remain unverified.
 
+The operator later confirmed all four motors spin and that **Space** stops the motors cleanly after touchdown while **V** is held. The earlier stopped rotor was seen at floor idle only.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`
