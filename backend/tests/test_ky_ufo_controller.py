@@ -56,6 +56,23 @@ def test_action_fires_on_press_and_stale_input_is_rejected(monkeypatch):
         operator.read(0.31)
 
 
+def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
+    state = controller.BenchCommands()
+    axes = [state.frame({"w", "d"}, set())[0] for _ in range(5)]
+    assert [value[2:] for value in axes] == [(132, 132), (136, 136), (140, 140), (144, 144), (146, 146)]
+    assert state.frame({"s", "a"}, set())[0] == CENTERED
+    assert state.frame({"s", "a"}, set())[0] == (128, 128, 124, 124)
+    assert state.frame(set(), set())[0] == CENTERED
+
+
+def test_vertical_descent_centers_all_other_axes_and_ends_on_release():
+    state = controller.BenchCommands()
+    assert state.frame({"up", "right", "d"}, set())[0] == (132, 132, 128, 132)
+    axes = [state.frame({"v", "w", "right", "a"}, set())[0] for _ in range(5)]
+    assert axes == [(128, 128, throttle, 128) for throttle in (124, 120, 116, 112, 109)]
+    assert state.frame(set(), set())[0] == CENTERED
+
+
 def test_native_gateway_is_detected_without_using_classic_control(monkeypatch):
     monkeypatch.setattr(controller, "drone_network", lambda: ("Wi-Fi 2", "192.168.169.100", "192.168.169.1"))
     with pytest.raises(ValueError, match=r"192\.168\.169\.1:8800"):
@@ -95,10 +112,10 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
     assert len(sticks) == 22
     assert all(b[0] - a[0] == pytest.approx(0.05) for a, b in zip(sticks, sticks[1:]))
     assert sticks[0][1] == sticks[-1][1] == control_packet()
-    assert any(packet[5] == 146 for _, packet in sticks)
+    assert 128 < max(packet[5] for _, packet in sticks) < 146
     assert all(packet == cutoff for _, packet in stops)
     events = []
     while not updates.empty():
         events.append(updates.get())
     logs = [message for kind, message in events if kind == "packet"]
-    assert len(logs) == 2 and "80 80 92 80" in logs[1]
+    assert len(logs) == 2 and "80 80 8c 80" in logs[1]

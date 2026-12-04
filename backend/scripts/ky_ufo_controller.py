@@ -16,7 +16,7 @@ if not __package__:
 
 from scripts.ky_ufo_bench import viewer_request
 from scripts.ky_ufo_gl import (
-    CENTERED, GYRO_CORRECTION, MOTOR_STOP, ONE_KEY_ACTION, control_packet, stick_axes,
+    CENTER, CENTERED, GYRO_CORRECTION, MOTOR_STOP, ONE_KEY_ACTION, control_packet, stick_axes,
 )
 from scripts.ky_ufo_manual import CUTOFF_REPEATS, ManualLink
 from scripts.ky_ufo_source import HOST, VIDEO_PEER, KyUfoCameraSource, drone_network
@@ -28,7 +28,7 @@ KEYS_BY_AXIS = {
     "throttle": ("s", "w"),
     "yaw": ("a", "d"),
 }
-STICK_KEYS = frozenset(key for pair in KEYS_BY_AXIS.values() for key in pair)
+STICK_KEYS = frozenset(key for pair in KEYS_BY_AXIS.values() for key in pair) | {"v"}
 ACTION_KEYS = frozenset("gtl")
 INTERVAL = 0.05  # GL stick cadence of the reference controller.
 COMMAND_FRAMES = 20
@@ -84,11 +84,28 @@ class BenchCommands:
         self.takeoff_requested = False
         self.flag = 0
         self.remaining = 0
+        self.sticks = CENTERED
+
+    def sticks_for(self, keys):
+        if "v" in keys:
+            keys = {"s"}
+        target = stick_axes(KEYS_BY_AXIS, keys, BENCH_TRAVEL)
+        axes = []
+        for current, requested in zip(self.sticks, target):
+            if requested == CENTER or (current - CENTER) * (requested - CENTER) < 0:
+                # Release or reversal should not carry the previous command forward.
+                axes.append(CENTER)
+            else:
+                # Four stick units per 50 ms frame ramps full deflection over five frames.
+                axes.append(current + max(-4, min(4, requested - current)))
+        self.sticks = tuple(axes)
+        return self.sticks
 
     def frame(self, keys, actions):
         """Return the axes, flag and any status from this operator sample."""
         status = ""
         if self.remaining:
+            self.sticks = CENTERED
             return CENTERED, self.flag, status
         if self.flag:
             self.flag = 0
@@ -110,9 +127,10 @@ class BenchCommands:
             else:
                 status = "Use G before T. Use L only if the aircraft responded to T."
             if self.flag:
+                self.sticks = CENTERED
                 self.remaining = COMMAND_FRAMES
                 return CENTERED, self.flag, status
-        return stick_axes(KEYS_BY_AXIS, keys, BENCH_TRAVEL), 0, status
+        return self.sticks_for(keys), 0, status
 
     def sent(self):
         if self.remaining:
@@ -299,6 +317,7 @@ def run_window(*, live, video):
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, text="G calibrate   T takeoff request   L shared takeoff/land command   Space/Esc cutoff").pack(anchor="w")
+    ttk.Label(panel, text="Hold V to descend with pitch, roll and yaw centered. Release to center.").pack(anchor="w", pady=(4, 0))
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)

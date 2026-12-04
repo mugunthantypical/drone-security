@@ -19,10 +19,13 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | A / D | Yaw left / right |
 | ↑ / ↓ | Pitch forward / back |
 | ← / → | Roll left / right |
+| Hold V | Request straight descent with pitch, roll and yaw centered |
 | G | Request gyro correction on the ground |
 | T | Request the shared takeoff/land action after the gyro sequence finishes |
 | L | Request the same action again only after observing that T worked |
 | Space / Esc | Request motor cutoff and end the session |
+
+Held stick inputs ramp up over five 50 ms frames. Release centers the axis on the next frame. Hold **V** to request descent while keeping the other axes centered, then release all direction keys to center the throttle. This sends stick input only. The controller has no altitude or touchdown feedback, so this cannot guarantee a vertical path, descent rate, or automatic soft landing. **L** sends the aircraft's shared takeoff/land action. **Space / Esc** cuts motor power.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 

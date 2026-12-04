@@ -45,6 +45,8 @@ Added a standalone KY UFO keyboard controller with a GL packet encoder, a 20 Hz 
 
 The operator confirmed a motor response from the standalone KY UFO keyboard controller by pressing G, then T promptly after the gyro sequence. Recorded the working sequence in the hardware guide.
 
+After the operator reported abrupt KY UFO stick response, added a short input ramp and a hold-to-descend key that centers pitch, roll and yaw. Packet tests cover the ramp, reversal, release and descent axis values.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`
