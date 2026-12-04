@@ -2,7 +2,9 @@
 
 ## Standalone keyboard controller with camera
 
-**Verified on December 4, 2026.** The operator got a motor response from the laptop by pressing **G**, waiting for **G sequence complete. T is ready.**, then pressing **T** promptly. The test confirms motor response during the bench check. Flight and landing remain unverified.
+**Verified on December 4, 2026.** The operator got a motor response from the laptop by pressing **G**, then **T** promptly after calibration. In flight, all four arrow keys produced movement, with **↑/↓** moving the aircraft forward and backward. The operator reported that **L** worked and **Esc** cut motor power. A soft touchdown is still unverified.
+
+**Outstanding.** The operator saw no response to **W/S**, **A/D**, or **V** in flight. The packet check shows that those keys change throttle or yaw, with values between 109 and 146 around neutral 128. **V** sends the same throttle value as **S** with the other axes centered. The handheld controller's left stick can turn the drone in place. Capture the working left-stick inputs from the KY UFO app before changing the laptop's throttle or yaw values.
 
 Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
 
