@@ -58,8 +58,10 @@ def test_action_fires_on_press_and_stale_input_is_rejected(monkeypatch):
 
 def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
     state = controller.BenchCommands()
-    axes = [state.frame({"w", "d"}, set())[0] for _ in range(5)]
-    assert [value[2:] for value in axes] == [(132, 132), (136, 136), (140, 140), (144, 144), (146, 146)]
+    axes = [state.frame({"w", "d", "up", "right"}, set())[0] for _ in range(10)]
+    assert axes[0] == (132, 132, 132, 132)
+    assert axes[4] == (146, 146, 148, 148)
+    assert axes[-1] == (146, 146, 164, 164)
     assert state.frame({"s", "a"}, set())[0] == CENTERED
     assert state.frame({"s", "a"}, set())[0] == (128, 128, 124, 124)
     assert state.frame(set(), set())[0] == CENTERED
@@ -68,9 +70,18 @@ def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
 def test_vertical_descent_centers_all_other_axes_and_ends_on_release():
     state = controller.BenchCommands()
     assert state.frame({"up", "right", "d"}, set())[0] == (132, 132, 128, 132)
-    axes = [state.frame({"v", "w", "right", "a"}, set())[0] for _ in range(5)]
-    assert axes == [(128, 128, throttle, 128) for throttle in (124, 120, 116, 112, 109)]
+    axes = [state.frame({"v", "w", "right", "a"}, set())[0] for _ in range(10)]
+    assert axes == [(128, 128, throttle, 128) for throttle in (124, 120, 116, 112, 108, 104, 100, 96, 92, 89)]
     assert state.frame(set(), set())[0] == CENTERED
+
+
+def test_left_stick_reaches_wider_range_with_other_axes_centered():
+    for key, target in (("w", (128, 128, 164, 128)), ("s", (128, 128, 89, 128)),
+                        ("a", (128, 128, 128, 89)), ("d", (128, 128, 128, 164))):
+        state = controller.BenchCommands()
+        for _ in range(10):
+            axes, flag, _ = state.frame({key}, set())
+        assert axes == target and flag == 0
 
 
 def test_native_gateway_is_detected_without_using_classic_control(monkeypatch):

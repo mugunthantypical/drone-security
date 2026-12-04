@@ -4,7 +4,9 @@
 
 **Verified on December 4, 2026.** The operator got a motor response from the laptop by pressing **G**, then **T** promptly after calibration. In flight, all four arrow keys produced movement, with **↑/↓** moving the aircraft forward and backward. The operator reported that **L** worked and **Esc** cut motor power. A soft touchdown is still unverified.
 
-**Outstanding.** The operator saw no response to **W/S**, **A/D**, or **V** in flight. The packet check shows that those keys change throttle or yaw, with values between 109 and 146 around neutral 128. **V** sends the same throttle value as **S** with the other axes centered. The handheld controller's left stick can turn the drone in place. Capture the working left-stick inputs from the KY UFO app before changing the laptop's throttle or yaw values.
+**Throttle and yaw, December 5, 2026.** The operator previously saw no response to **W/S**, **A/D**, or **V** at laptop stick values of 109–146. A USB recording of the KY UFO iPhone app showed both throttle and yaw reaching 0 and 255 during left-stick input. Neutral was 128. Pitch and roll stayed centered during those samples, and the two GL flag bytes were `00 02`. The operator used both sticks to stabilize the aircraft. The trace also showed separate pitch and roll corrections later in the flight.
+
+The standalone keyboard controller now uses 89–164 for throttle and yaw, half of its configured travel on either side of center. Arrow-key pitch and roll use 109–146. The phone trace established the app's transmitted range. The aircraft's response to the new laptop values and its minimum effective input are still unknown.
 
 Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
 
@@ -27,7 +29,7 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | L | Request the same action again only after observing that T worked |
 | Space / Esc | Request motor cutoff and end the session |
 
-Held stick inputs ramp up over five 50 ms frames. Release centers the axis on the next frame. Hold **V** to request descent while keeping the other axes centered, then release all direction keys to center the throttle. This sends stick input only. The controller has no altitude or touchdown feedback, so this cannot guarantee a vertical path, descent rate, or automatic soft landing. **L** sends the aircraft's shared takeoff/land action. **Space / Esc** cuts motor power.
+Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within five frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** while centering pitch, roll and yaw. The controller has no altitude or touchdown feedback. **L** sends the aircraft's shared takeoff/land action. **Space / Esc** cuts motor power.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 
@@ -37,7 +39,7 @@ The iPhone and pyDroneWire both show the extended GL packet and heartbeat at `19
 
 The Windows viewer had working video before the last restart. The laptop's corrected stick packets still produced no visible shaft movement. The iPhone moved the motors in an earlier test, then stopped responding to stick input before the final restart. After that restart, the iPhone was still connected to Windows over USB, but Windows could no longer see `FLOW-UFO-303570`. The app trace captured no stick changes and has ended.
 
-To resume, check that the iPhone can see `FLOW-UFO-303570` and show live video in KY UFO. Then capture the first successful **Start → Flight mode → stick up** sequence over USB with the laptop off the drone Wi-Fi. The earlier trace matched the laptop's centered packet, so the missing evidence is what the app sends when the motors actually start.
+At that point the trace had only matched the laptop's centered packet. The December 5 trace described above captured the app's left-stick inputs.
 
 The phone app showed video while connected to `FLOW-UFO-303570`. The iPhone reported its address as `192.168.1.100` and the drone gateway as `192.168.1.1`. On December 4, the Windows viewer decoded video from this aircraft at `rtsp://192.168.1.1:7070/webcam`. Returning to the home network put the viewer back into its waiting state. [OpenIPC camera compatibility notes](https://github.com/OpenIPC/decoder/blob/v2/docs/toys.md#ky-ufo-rtsp-toys)
 

@@ -34,6 +34,7 @@ INTERVAL = 0.05  # GL stick cadence of the reference controller.
 COMMAND_FRAMES = 20
 INPUT_TIMEOUT = 0.3
 BENCH_TRAVEL = 25
+THROTTLE_YAW_TRAVEL = 50
 
 
 def verified_route():
@@ -89,14 +90,16 @@ class BenchCommands:
     def sticks_for(self, keys):
         if "v" in keys:
             keys = {"s"}
-        target = stick_axes(KEYS_BY_AXIS, keys, BENCH_TRAVEL)
+        roll, pitch, _, _ = stick_axes(KEYS_BY_AXIS, keys, BENCH_TRAVEL)
+        _, _, throttle, yaw = stick_axes(KEYS_BY_AXIS, keys, THROTTLE_YAW_TRAVEL)
+        target = (roll, pitch, throttle, yaw)
         axes = []
         for current, requested in zip(self.sticks, target):
             if requested == CENTER or (current - CENTER) * (requested - CENTER) < 0:
                 # Release or reversal should not carry the previous command forward.
                 axes.append(CENTER)
             else:
-                # Four stick units per 50 ms frame ramps full deflection over five frames.
+                # Ease into the requested deflection in steps of four units at 20 Hz.
                 axes.append(current + max(-4, min(4, requested - current)))
         self.sticks = tuple(axes)
         return self.sticks
