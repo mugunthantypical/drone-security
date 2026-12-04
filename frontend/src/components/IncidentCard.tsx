@@ -138,6 +138,10 @@ interface IncidentCardProps {
   responseSettings?: ResponseSettings | null;
 }
 
+export function SeverityTag({ severity }: { severity: Incident["severity"] }) {
+  return <span className="ad-severity" data-severity={severity}>{severity}</span>;
+}
+
 export function IncidentCard({ incident, onChange, responseSettings }: IncidentCardProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -184,7 +188,10 @@ export function IncidentCard({ incident, onChange, responseSettings }: IncidentC
           <p className="ad-source">{incidentSource(incident)}{location && <> · {location}</>}</p>
           <h2 id={`${incident.id}-title`}>{incidentTitle(incident)}</h2>
         </div>
-        <span className="ad-review-badge" data-status={incident.status}>{REVIEW_STATUS[incident.status]}</span>
+        <div className="ad-report-badges">
+          <SeverityTag severity={incident.severity} />
+          <span className="ad-review-badge" data-status={incident.status}>{REVIEW_STATUS[incident.status]}</span>
+        </div>
       </header>
       <div className="ad-report-meta">
         <RecordedTime seconds={incident.created_at} />

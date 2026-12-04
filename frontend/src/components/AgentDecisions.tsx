@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { Incident, ResponseSettings } from "../lib/types";
 import {
-  cameraLocation, IncidentCard, incidentTitle, isCameraIncident, RecordedTime, REVIEW_STATUS,
+  cameraLocation, IncidentCard, incidentTitle, isCameraIncident, RecordedTime, REVIEW_STATUS, SeverityTag,
 } from "./IncidentCard";
 
 interface AgentDecisionsProps {
@@ -79,19 +79,22 @@ export function AgentDecisions({ incidents, available, onChange, focusedId }: Ag
         {mixedSources && (
           <div className="ad-filters" role="group" aria-label="Filter incident reports">
             {FILTERS.map(({ value, label }) => (
-              <button key={value} onClick={() => setSelection({ focusedId, filter: value })}
+              <button type="button" key={value} onClick={() => setSelection({ focusedId, filter: value })}
                       aria-pressed={filter === value}>{label}</button>
             ))}
           </div>
         )}
-        <ul className="ad-queue-list">
+        <ul className="ad-queue-list" role="list">
           {filtered.map((incident) => {
             const location = cameraLocation(incident);
             return (
               <li key={incident.id}>
-                <button aria-pressed={selected?.id === incident.id} onClick={() => setSelection({ focusedId, filter, selectedId: incident.id })}>
-                  <strong>{incidentTitle(incident)}</strong>
-                  <span>{location && <>{location} · </>}{REVIEW_STATUS[incident.status]}</span>
+                <button type="button" aria-pressed={selected?.id === incident.id} onClick={() => setSelection({ focusedId, filter, selectedId: incident.id })}>
+                  <span className="ad-queue-item-head">
+                    <strong>{incidentTitle(incident)}</strong>
+                    <SeverityTag severity={incident.severity} />
+                  </span>
+                  <span className="ad-queue-item-detail">{location && <>{location} · </>}{REVIEW_STATUS[incident.status]}</span>
                   <RecordedTime seconds={incident.created_at} />
                 </button>
               </li>

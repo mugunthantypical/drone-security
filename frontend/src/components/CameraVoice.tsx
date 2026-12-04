@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { api } from "../lib/api";
 import type { CameraAppearance, CameraVoiceStatus, VoiceCue } from "../lib/types";
 
-const button = "rounded bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 disabled:opacity-50";
+const button = "watch-control";
 type Output = "camera" | "laptop";
 
 function waitForToy(id: string, stream: string, seconds: number, signal: AbortSignal) {
@@ -125,11 +125,11 @@ export function CameraVoice({ id, stream }: { id: string; stream: string | null 
     }
   }
 
-  return <div className="space-y-2 border-t border-slate-800 px-4 py-3" role="group" aria-label="Voice test">
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="mr-1 text-sm font-medium">Voice test</span>
+  return <div className="watch-settings-section watch-voice" role="group" aria-label="Voice test">
+    <div className="watch-action-row">
+      <span className="watch-section-label">Voice test</span>
       <select aria-label="Voice output" disabled={busy || linking} value={output}
-        className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
+        className="watch-input"
         onChange={(event) => { setChoice(event.target.value as Output); setMessage(""); setEdit(false); }}>
         <option value="laptop">Laptop speaker</option>
         <option value="camera">Camera speaker</option>
@@ -142,19 +142,19 @@ export function CameraVoice({ id, stream }: { id: string; stream: string | null 
             onClick={() => void start("bubble_gun")}>Play bubble-gun line</button>
         </>}
       {output === "camera" && config?.linked && !busy && !linking &&
-        <button className="text-xs text-sky-300" onClick={() => setEdit(!edit)}>Speaker login</button>}
+        <button className="watch-control" onClick={() => setEdit(!edit)}>Speaker login</button>}
     </div>
-    {output === "camera" && config && (!config.linked || edit) && <form onSubmit={link} className="flex flex-wrap items-end gap-2">
-      <label className="grid gap-1 text-xs text-slate-300">TP-Link ID password
+    {output === "camera" && config && (!config.linked || edit) && <form onSubmit={link} className="watch-inline-form">
+      <label className="watch-field">TP-Link ID password
         <input name="password" type="password" autoComplete="off" required maxLength={256} disabled={linking}
-          className="rounded border border-slate-700 bg-slate-950 px-2 py-1.5"/>
+          className="watch-input"/>
       </label>
       <button className={button} disabled={linking}>Connect speaker</button>
-      <p className="w-full text-xs text-slate-400">Use your Tapo app sign-in password. The speaker uses the same login storage mode as the camera.</p>
+      <p className="watch-help watch-full">Use your Tapo app sign-in password. The speaker uses the same login storage mode as the camera.</p>
     </form>}
-    <p className="text-xs text-slate-400">{stream
+    <p className="watch-help">{stream
       ? "The AI voice plays an entry warning, then one exercise response when the blue bubble gun appears."
       : "Preview either AI voice line here. The live toy trigger becomes available when the camera reconnects."}</p>
-    {message && <p className="text-xs text-sky-200" role="status">{message}</p>}
+    {message && <p className="watch-help" role="status">{message}</p>}
   </div>;
 }

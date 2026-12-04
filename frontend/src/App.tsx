@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, subscribe } from "./lib/api";
 import type { Adaptation, Incident, PlanItem, Status } from "./lib/types";
 import { AgentDecisions } from "./components/AgentDecisions";
-import { DroneOperations } from "./components/DroneOperations";
+import { DroneOperations, getDroneModeLabel } from "./components/DroneOperations";
 import { Surveillance } from "./components/Surveillance";
 import { WorkspaceIcon } from "./components/WorkspaceIcon";
 import "./workspace.css";
@@ -22,6 +22,11 @@ function route() {
   return { page, incident: new URLSearchParams(query).get("incident") || undefined };
 }
 
+const clockDate = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "2-digit", month: "short" });
+const clockTime = new Intl.DateTimeFormat("en-MY", {
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZoneName: "short",
+});
+
 function LocalClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -29,9 +34,8 @@ function LocalClock() {
     return () => clearInterval(id);
   }, []);
   return <time className="workspace-clock" dateTime={now.toISOString()}>
-    <WorkspaceIcon name="clock" size={14} />
-    {now.toLocaleTimeString([], {hour12:false, hour:"2-digit",minute:"2-digit",second:"2-digit"})}
-    <span>LOCAL</span>
+    {clockDate.format(now).replace(",", "")} · {clockTime.formatToParts(now).map((part, index) =>
+      part.type === "timeZoneName" ? <span key={index}>{part.value}</span> : part.value)}
   </time>;
 }
 
@@ -93,6 +97,7 @@ export default function App() {
   const page = pages[view.page];
   useEffect(() => { document.title = `${page.title} · DroneSec`; }, [page.title]);
 
+  const openCount = incidents.filter(incident => incident.status === "open" || incident.status === "escalated").length;
   const gunfireAlert = incidents.find(i => i.gunfire_reported_at && !i.police_contacted_at);
   const cameraAlert = incidentsAvailable && (gunfireAlert ?? incidents.find(i =>
     i.camera_id && i.type === "possible_firearm" && i.status === "open"));
@@ -100,27 +105,44 @@ export default function App() {
     <a className="skip-link" href="#workspace-main" onClick={e => { e.preventDefault(); heading.current?.focus(); }}>Skip navigation</a>
     <aside className="workspace-sidebar">
       <a className="brand" href="#/surveillance" aria-label="DroneSec surveillance">
-        <span className="brand-mark"><WorkspaceIcon name="focus" size={25}/></span>Drone<span className="brand-accent">Sec</span>
+        <img src="/logo.svg" width="28" height="28" alt="" /><span>dronesec</span>
       </a>
       <nav className="workspace-nav" aria-label="Workspace">
+        <span className="nav-label" aria-hidden="true">Workspace</span>
         {(Object.keys(pages) as Page[]).map(key => <a key={key} href={`#/${key}`} aria-current={view.page === key ? "page" : undefined}>
           <WorkspaceIcon name={pages[key].icon} size={18}/><span>{pages[key].title}</span>
+          {key === "surveillance" && incidentsAvailable && <span className="nav-count"
+            aria-label={`${openCount} open incidents`}>{openCount}</span>}
         </a>)}
       </nav>
-      <div className="sidebar-status"><i className={available ? "connected" : ""}/><div><strong>Local backend</strong><small>{available === null ? "Connecting…" : available ? "Connected" : "Unavailable"}</small></div></div>
+      <div className="sidebar-status">
+        <strong><i aria-hidden="true" className={available ? "connected" : ""}/> Local backend</strong>
+        <small>{available === null ? "connecting…" : available ? "connected" : "unavailable"} · {window.location.host}</small>
+      </div>
     </aside>
     <div className="workspace-body">
-      <header className="utility-bar"><div>Workspace <span>/</span> <b>{page.title}</b></div><LocalClock/></header>
-      <main className="workspace-main" id="workspace-main">
-        <div className="page-header"><div><h1 ref={heading} tabIndex={-1}>{page.title}</h1>{page.detail && <p>{page.detail}</p>}</div>
+      <header className="utility-bar">
+        <div className="breadcrumb">Workspace <span>/</span> <b>{page.title}</b></div>
+        <div className="utility-status">
           {view.page !== "drone" && status?.busy && <button className="stop-btn" onClick={() => void api.estop().then(refresh).catch(() => setStopError("Emergency stop request failed. Check the aircraft link."))}>E-STOP</button>}
+          <LocalClock/>
         </div>
+      </header>
+      <main className="workspace-main" id="workspace-main">
+        {view.page !== "surveillance" && <header className="page-header">
+          <div>
+            <div className="page-title-row"><h1 ref={heading} tabIndex={-1}>{page.title}</h1>
+              {view.page === "drone" && available && status && <span className="mode-tag">{getDroneModeLabel(status.mode)}</span>}
+            </div>
+            {page.detail && <p>{page.detail}</p>}
+          </div>
+        </header>}
         {stopError && <p role="alert" className="status-warning">{stopError}</p>}
         {available === false && <p role="status" className="status-warning">Local backend unavailable. Reconnecting…</p>}
         {cameraAlert && view.page !== "decisions" && <a role="alert" className="urgent-alert" href={`#/decisions?incident=${encodeURIComponent(cameraAlert.id)}`}>
           <WorkspaceIcon name="alert" size={18}/> {cameraAlert.gunfire_reported_at ? "Operator-reported gunfire" : "Possible firearm"} · {cameraAlert.checkpoint_id}<strong>Review incident →</strong>
         </a>}
-        {view.page === "surveillance" && <Surveillance incidents={incidents} available={incidentsAvailable === true}/>}
+        {view.page === "surveillance" && <Surveillance headingRef={heading} incidents={incidents} available={incidentsAvailable}/>}
         {view.page === "decisions" && <AgentDecisions incidents={incidents} available={incidentsAvailable}
           onChange={refresh} focusedId={view.incident}/>}
         {view.page === "drone" && <DroneOperations status={available ? status : null} plan={plan} adaptations={adaptations} onChange={refresh}/>}

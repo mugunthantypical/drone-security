@@ -8,11 +8,11 @@ import { CameraSwitch } from "./CameraSwitch";
 function badgeLabel(badge: DrillBadge) {
   const id = `Badge #${badge.marker_id}`;
   switch (badge.reason) {
-    case "allowed": return { text: `${id} · cleared`, color: "#34d399" };
-    case "wrong_zone": return { text: `${id} · no clearance`, color: "#fbbf24" };
-    case "unknown": return { text: `${id} · unregistered`, color: "#fbbf24" };
-    case "ambiguous": return { text: "Unverified · badge unclear", color: "#cbd5e1" };
-    case "missing": return { text: "Unverified · no badge", color: "#cbd5e1" };
+    case "allowed": return { text: `${id} · cleared`, color: "#e5e5e5" };
+    case "wrong_zone": return { text: `${id} · no clearance`, color: "#f5f5f5" };
+    case "unknown": return { text: `${id} · unregistered`, color: "#f5f5f5" };
+    case "ambiguous": return { text: "Unverified · badge unclear", color: "#bdbdbd" };
+    case "missing": return { text: "Unverified · no badge", color: "#bdbdbd" };
   }
 }
 
@@ -25,7 +25,7 @@ function PersonBoxes({ detections }: { detections: CameraDetections }) {
     <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" viewBox={`0 0 ${width} ${height}`}>
       {people.map(({ box: [left, top, right, bottom], confidence }, index) => {
         const badge = badges.get(index);
-        const { text: name, color } = badge ? badgeLabel(badge) : { text: "Person", color: "#34d399" };
+        const { text: name, color } = badge ? badgeLabel(badge) : { text: "Person", color: "#e5e5e5" };
         const text = `${name} ${Math.round(confidence * 100)}%`;
         const labelWidth = Math.min(width, fontSize * (0.65 * text.length + 0.65));
         const labelX = Math.min(left, width - labelWidth);
@@ -35,7 +35,7 @@ function PersonBoxes({ detections }: { detections: CameraDetections }) {
             <rect x={left} y={top} width={right - left} height={bottom - top} fill="none"
                   stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
             <rect x={labelX} y={labelY} width={labelWidth} height={labelHeight} rx="3" fill={color} />
-            <text x={labelX + fontSize * 0.32} y={labelY + fontSize * 1.05} fill="#0f172a" fontSize={fontSize} fontWeight="700">
+            <text x={labelX + fontSize * 0.32} y={labelY + fontSize * 1.05} fill="#0a0a0a" fontSize={fontSize} fontWeight="700">
               {text}
             </text>
           </g>
@@ -177,7 +177,7 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
            alt={`Live view from ${camera.name}`} />
       {development && people.result && <>
         <PersonBoxes detections={people.result} />
-        <div className="pointer-events-none absolute left-3 top-3 rounded bg-slate-950/90 px-2 py-1 text-xs text-slate-100">
+        <div className="watch-detection-label">
           YOLO · {count} {count === 1 ? "person" : "people"}{people.result.drill?.prop_visible && " · Prop tag visible"}
         </div>
       </>}
@@ -189,16 +189,16 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
         <CameraCue kind="arrival" title={objectLabel || wrongZone || unknown ? undefined : arrivalLabel(people.result)} />
       </div>}
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5">
+    <div className="watch-preview-controls">
       <CameraPanTilt id={camera.id} />
-      <div role="group" aria-label="Preview overlays" className="flex flex-wrap items-center gap-x-3">
+      <div role="group" aria-label="Preview overlays" className="watch-action-row">
         <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
                       checked={aesthetic} onChange={toggleAesthetic}/>
         <CameraSwitch label="Development overlay" description="Show person boxes, confidence and diagnostic labels."
                       checked={development} onChange={() => setDevelopment((v) => !v)}/>
       </div>
     </div>
-    {(people.error || appearance.error) && <p role="status" className="px-4 pb-2 text-xs text-amber-300">
+    {(people.error || appearance.error) && <p role="status" className="watch-notice">
       {[people.error, appearance.error].filter(Boolean).join(" ")}
     </p>}
   </>;

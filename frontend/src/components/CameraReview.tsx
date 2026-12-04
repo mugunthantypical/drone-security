@@ -87,16 +87,16 @@ function SceneReviewKeyForm() {
     }
   }
   return (
-    <form className="pointer-events-auto flex flex-wrap items-end gap-2 rounded bg-slate-950/95 p-2 text-slate-100" onSubmit={save}>
-      <label className="grid gap-1">OpenAI API key
+    <form className="watch-inline-form" onSubmit={save}>
+      <label className="watch-field">OpenAI API key
         <input name="apiKey" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} required
-               className="w-44 rounded border border-slate-600 bg-slate-900 px-2 py-1" />
+               className="watch-input" />
       </label>
-      <button className="rounded bg-sky-700 px-2 py-1 disabled:opacity-50" disabled={saving}>
+      <button className="watch-control watch-primary" disabled={saving}>
         {saving ? "Saving…" : "Save API key"}
       </button>
-      <p className="basis-full text-slate-400">The backend uses session or passphrase-encrypted storage. You can also set OPENAI_API_KEY on the backend.</p>
-      {error && <p role="alert" className="basis-full text-amber-300">{error}</p>}
+      <p className="watch-help watch-full">The backend uses session or passphrase-encrypted storage. You can also set OPENAI_API_KEY on the backend.</p>
+      {error && <p role="alert" className="watch-help watch-full">{error}</p>}
     </form>
   );
 }
@@ -111,9 +111,9 @@ export function ReviewStrip({ review, error, sending, checkNow }: ReturnType<typ
     const labels = review.labels.map((label) => sceneNames[label]);
     message = `Snapshot ${time} · ${labels.join(", ") || "no listed objects"}`;
   }
-  return <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-800 px-4 py-2 text-xs text-slate-300">
-    <span className="font-semibold text-slate-200">OpenAI</span><span role="status">{message}</span>
-    {review?.needs_key ? <SceneReviewKeyForm /> : <button className="ml-auto text-sky-300 hover:underline disabled:opacity-50"
+  return <div className="watch-settings-section watch-action-row">
+    <span className="watch-section-label">OpenAI</span><span role="status">{message}</span>
+    {review?.needs_key ? <SceneReviewKeyForm /> : <button className="watch-control watch-settings-spacer"
       disabled={sending} onClick={checkNow}>Check this frame</button>}
   </div>;
 }

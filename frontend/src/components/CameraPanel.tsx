@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../lib/api";
 import type { CameraIncidentMonitorState, CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
@@ -7,8 +7,7 @@ import { ReviewStrip, useCameraReview } from "./CameraReview";
 import { CameraSwitch } from "./CameraSwitch";
 import { CameraVoice } from "./CameraVoice";
 
-const inputStyle = "w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100";
-const buttonStyle = "rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50";
+export type CameraEditorState = "new" | CameraStatus | null;
 const roomCamerasKey = "dronesec.room-access-cameras";
 const INCIDENT_MONITOR_STATUS: Record<CameraIncidentMonitorState, string> = {
   disabled: "Off. Enable in the backend settings.",
@@ -24,19 +23,14 @@ function loadRoomCameras(): string[] {
   } catch { return []; }
 }
 
-function CameraIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
-      <rect x="2.5" y="6" width="13" height="12" rx="2" />
-      <path d="m15.5 10 5.5-3v10l-5.5-3" />
-    </svg>
-  );
-}
-
-function connectionLabel(camera: CameraStatus) {
+export function cameraConnection(camera: CameraStatus) {
   if (camera.state === "live") return "Live";
   if (camera.state === "connecting") return "Connecting";
   return "Offline";
+}
+
+export function cameraReference(camera: CameraStatus) {
+  return camera.id.slice(0, 8).toUpperCase();
 }
 
 function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
@@ -49,9 +43,11 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
   const [ip, setIp] = useState(camera?.ip ?? "");
   const [name, setName] = useState(camera?.name ?? "");
   const [username, setUsername] = useState(camera?.username ?? "");
+  const editorHeading = useRef<HTMLHeadingElement>(null);
   const [nearby, setNearby] = useState<NearbyCamera[] | null>(null);
 
   useEffect(() => {
+    editorHeading.current?.focus();
     let active = true;
     void api.nearbyCameras().then((results) => {
       if (active) setNearby(results);
@@ -70,12 +66,12 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
 
   const choices = nearby?.filter((device) => device.ip === camera?.ip || !savedIps.includes(device.ip));
   return (
-    <form className="space-y-3 border-t border-slate-800 p-4" onSubmit={submit}>
-      <h3 className="text-sm font-semibold">{camera ? "Edit camera" : "Add camera"}</h3>
-      {nearby === null && <p className="text-sm text-slate-400" role="status">Looking for cameras on this network…</p>}
+    <form className="watch-editor" onSubmit={submit}>
+      <h3 ref={editorHeading} tabIndex={-1}>{camera ? "Edit camera" : "Add camera"}</h3>
+      {nearby === null && <p className="watch-help" role="status">Looking for cameras on this network…</p>}
       {!!choices?.length && (
-        <label className="block space-y-1 text-sm">Nearby cameras
-          <select className={inputStyle} value={choices.some((device) => device.ip === ip) ? ip : ""} onChange={(event) => {
+        <label className="watch-field">Nearby cameras
+          <select className="watch-input" value={choices.some((device) => device.ip === ip) ? ip : ""} onChange={(event) => {
             const device = choices.find((item) => item.ip === event.target.value);
             if (device) {
               setIp(device.ip);
@@ -87,26 +83,26 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
           </select>
         </label>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1 text-sm">Camera name
-          <input className={inputStyle} value={name} onChange={(event) => setName(event.target.value)} placeholder="Front entrance" maxLength={48} />
+      <div className="watch-form-fields">
+        <label className="watch-field">Camera name
+          <input className="watch-input" value={name} onChange={(event) => setName(event.target.value)} placeholder="Front entrance" maxLength={48} />
         </label>
-        <label className="space-y-1 text-sm">Camera IP
-          <input className={inputStyle} value={ip} onChange={(event) => setIp(event.target.value)} placeholder="From Tapo → Device Info" autoComplete="off" required />
+        <label className="watch-field">Camera IP
+          <input className="watch-input" value={ip} onChange={(event) => setIp(event.target.value)} placeholder="From Tapo → Device Info" autoComplete="off" required />
         </label>
-        <label className="space-y-1 text-sm">Camera Account username
-          <input className={inputStyle} value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" maxLength={32} required />
+        <label className="watch-field">Camera Account username
+          <input className="watch-input" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" maxLength={32} required />
         </label>
-        <label className="space-y-1 text-sm">Camera Account password
-          <input className={inputStyle} name="password" type="password" autoComplete="new-password" maxLength={32}
+        <label className="watch-field">Camera Account password
+          <input className="watch-input" name="password" type="password" autoComplete="new-password" maxLength={32}
                  placeholder={camera && username === camera.username ? "Keep saved password" : undefined}
                  required={!camera || username !== camera.username} />
         </label>
       </div>
-      <p className="text-sm text-slate-400">Use the existing Tapo Camera Account. The backend remembers it for this session, or across restarts when encrypted storage is configured.</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={`${buttonStyle} bg-sky-600`} disabled={busy}>{camera ? "Save changes" : "Save & connect"}</button>
-        <button type="button" className={`${buttonStyle} text-slate-300 hover:bg-slate-800`} onClick={onCancel} disabled={busy}>Cancel</button>
+      <p className="watch-help">Use the existing Tapo Camera Account. The backend remembers it for this session, or across restarts when encrypted storage is configured.</p>
+      <div className="watch-action-row">
+        <button type="submit" className="watch-control watch-primary" disabled={busy}>{camera ? "Save changes" : "Save & connect"}</button>
+        <button type="button" className="watch-control" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
     </form>
   );
@@ -115,13 +111,14 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
 export function useCameraInventory() {
   const [cameras, setCameras] = useState<CameraStatus[]>([]);
   const [reachable, setReachable] = useState<boolean | null>(null);
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       try {
         const current = await api.cameras();
-        if (active) { setCameras(current); setReachable(true); }
+        if (active) { setCameras(current); setReachable(true); setCheckedAt(new Date()); }
       } catch {
         if (active) setReachable(false);
       } finally {
@@ -132,26 +129,50 @@ export function useCameraInventory() {
     return () => { active = false; clearTimeout(timer); };
   }, []);
 
-  return { cameras, setCameras, reachable };
+  return { cameras, setCameras, reachable, checkedAt };
 }
 
-function OfflineCamera({ title, detail, onEdit }: { title: string; detail: string; onEdit?: () => void }) {
-  return <div className="offline-camera">
-    <div className="offline-camera-copy">
-      <div className="offline-camera-signal"><span /> No live feed</div>
-      <h3>{title}</h3>
-      <p>{detail}</p>
-      {onEdit && <button type="button" className="offline-camera-edit" onClick={onEdit}>Edit camera login</button>}
+function OfflineCamera({ camera, checkedAt, state, detail, onEdit, editDisabled }: {
+  camera?: CameraStatus;
+  checkedAt: Date | null;
+  state: string;
+  detail: string;
+  onEdit?: (opener: HTMLElement) => void;
+  editDisabled?: boolean;
+}) {
+  const timestamp = checkedAt && new Intl.DateTimeFormat("sv-SE", {
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }).format(checkedAt);
+  return <div className="watch-no-signal">
+    <div className="watch-feed-corners" aria-hidden="true"><i/><i/><i/><i/></div>
+    <div className="watch-feed-top">
+      {camera && <div className="watch-feed-identity"><span title={camera.id}>{cameraReference(camera)}</span><span>{camera.name}</span></div>}
+      <span className="watch-link-state"><i aria-hidden="true" />{state}</span>
     </div>
-    <span className="equipment-caption">Camera illustration</span>
+    <div className="watch-feed-message">
+      <h3>No signal</h3>
+      <p>{detail}</p>
+      {onEdit && <button type="button" className="watch-control watch-feed-action" disabled={editDisabled}
+                         onClick={(event) => onEdit(event.currentTarget)}>Edit camera login</button>}
+    </div>
+    {checkedAt && <time className="watch-feed-time" dateTime={checkedAt.toISOString()} title="Last successful camera status check">
+      Checked <span>{timestamp}</span>
+    </time>}
   </div>;
 }
 
-export function CameraPanel({ inventory }: { inventory: ReturnType<typeof useCameraInventory> }) {
-  const { cameras, setCameras, reachable } = inventory;
+export function CameraPanel({ inventory, editor, openEditor, closeEditor, busy, setBusy }: {
+  inventory: ReturnType<typeof useCameraInventory>;
+  editor: CameraEditorState;
+  openEditor: (editor: Exclude<CameraEditorState, null>, opener: HTMLElement) => void;
+  closeEditor: () => void;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
+}) {
+  const { cameras, setCameras, reachable, checkedAt } = inventory;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editor, setEditor] = useState<"new" | CameraStatus | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState("");
   const [detectPeople, setDetectPeople] = useState(true);
   const [checkWeapon, setCheckWeapon] = useState(true);
@@ -163,6 +184,8 @@ export function CameraPanel({ inventory }: { inventory: ReturnType<typeof useCam
     try { localStorage.setItem(roomCamerasKey, JSON.stringify(roomCameras)); }
     catch { /* Room selection still works for this tab when storage is unavailable. */ }
   }, [roomCameras]);
+
+  useEffect(() => { if (editor) setError(""); }, [editor]);
 
   const selected = cameras.find((camera) => camera.id === selectedId) ?? cameras[0];
   const monitorState = reachable ? selected?.incident_monitor?.state : undefined;
@@ -196,125 +219,114 @@ export function CameraPanel({ inventory }: { inventory: ReturnType<typeof useCam
   }
 
   return (
-    <section className="camera-console overflow-hidden">
-      <header className="flex items-center justify-between gap-3 px-4 py-3">
-        <h2 className="camera-console-title"><CameraIcon /> Camera feeds</h2>
-        <button className={`${buttonStyle} bg-sky-600`} disabled={busy || !reachable} onClick={() => { setEditor("new"); setError(""); }}>
-          + Add camera
-        </button>
+    <section className="watch-panel watch-feeds" aria-labelledby="watch-feeds">
+      <header className="watch-feed-header">
+        <h2 id="watch-feeds">Camera feeds</h2>
+        {cameras.length > 0 && (
+          <>
+            <div className="watch-saved-cameras" role="group" aria-label="Saved cameras">
+              {cameras.map((camera) => {
+                const state = reachable ? cameraConnection(camera) : "Unavailable";
+                return <button key={camera.id} type="button" className="watch-camera-chip" title={camera.id}
+                  aria-label={`${camera.name}, ${state}`} aria-pressed={camera.id === selected?.id}
+                  onClick={() => { if (camera.id !== selected?.id) stopSnapshots(); setSelectedId(camera.id); }}>
+                  <span className="watch-meta">{cameraReference(camera)}</span><strong>{camera.name}</strong>
+                </button>;
+              })}
+            </div>
+            <span className="watch-meta watch-feed-count">{cameras.findIndex((camera) => camera.id === selected?.id) + 1} of {cameras.length}</span>
+          </>
+        )}
       </header>
-      {cameras.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-t border-slate-800 px-4 py-3" aria-label="Saved cameras">
-          {cameras.map((camera) => {
-            const label = reachable ? connectionLabel(camera) : "Unavailable";
-            const dot = label === "Live" ? "bg-emerald-400" : label === "Connecting" ? "bg-amber-400" : "bg-slate-500";
-            return (
-              <button key={camera.id} title={label} aria-label={`${camera.name}, ${label}`} aria-pressed={camera.id === selected?.id}
-                      className={`${buttonStyle} flex max-w-full items-center gap-2 border ${camera.id === selected?.id ? "border-sky-500 bg-sky-950" : "border-slate-700 bg-slate-950 hover:border-slate-500"}`}
-                      onClick={() => { if (camera.id !== selected?.id) stopSnapshots(); setSelectedId(camera.id); }}>
-                <CameraIcon />
-                <span className="truncate">{camera.name}</span>
-                <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${dot}`} />
-              </button>
-            );
-          })}
-        </div>
+      {editor && (
+        <CameraEditor key={editor === "new" ? "new" : editor.id} camera={editor === "new" ? undefined : editor}
+          savedIps={cameras.map((camera) => camera.ip)} busy={busy} onCancel={closeEditor}
+          onSave={(settings) => void update(async () => {
+            const saved = await api.saveCamera(settings, editor === "new" ? undefined : editor.id);
+            remember(saved);
+            if (saved.id !== selected?.id) stopSnapshots();
+            setSelectedId(saved.id);
+            closeEditor();
+          })} />
       )}
-      {!selected && !editor && <OfflineCamera
-        title={reachable === null ? "Connecting…" : reachable ? "No cameras connected" : "Camera service offline"}
-        detail={reachable === null ? "Checking for saved cameras." : reachable ? "Add a camera to view the stream and its monitoring status." : "Waiting for the local backend."} />}
+      {error && <p className="watch-notice" role="alert">{error}</p>}
+      {selected && reachable && selected.state === "live" ? (
+        <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
+          checkWeapon={checkWeapon} review={review.review} onObject={review.onObject} />
+      ) : (
+        <OfflineCamera camera={selected} checkedAt={checkedAt}
+          state={reachable === null ? "Checking" : reachable === false ? "Unavailable" : selected ? cameraConnection(selected) : "No camera"}
+          editDisabled={busy || Boolean(editor)}
+          onEdit={selected && reachable && selected.state === "error"
+            ? (opener) => openEditor(selected, opener) : undefined}
+          detail={reachable === null ? "Checking for saved cameras." :
+            reachable === false ? "Camera service unavailable." :
+            selected?.message || (selected?.state === "connecting" ? "Connecting to the camera…" :
+              selected ? "Waiting for the camera to reconnect." : "Add a camera to view its stream.")} />
+      )}
       {selected && (
         <>
-          {reachable && selected.state === "live" ? (
-            <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
-                           checkWeapon={checkWeapon} review={review.review} onObject={review.onObject} />
-          ) : (
-            <OfflineCamera title={selected.name}
-              onEdit={reachable && selected.state === "error" && !editor && !busy
-                ? () => { setEditor(selected); setError(""); } : undefined}
-              detail={(!reachable && "Camera service unavailable.") ||
-              selected.message || (selected.state === "connecting" ? "Connecting to the camera…" : "Waiting for the camera to reconnect.")} />
-          )}
-          {monitorState && (
-            <p role="status" className="border-t border-slate-800 px-4 py-2 text-xs text-slate-300">
-              <span className="font-medium">Incident monitoring</span> · {INCIDENT_MONITOR_STATUS[monitorState]}
-            </p>
-          )}
-          <details className="border-t border-slate-800">
-            <summary className="cursor-pointer px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-100">
+          <footer className="watch-feed-footer">
+            {monitorState && <p role="status"><strong>Incident monitoring</strong> <span>· {INCIDENT_MONITOR_STATUS[monitorState]}</span></p>}
+            <button type="button" className="watch-control watch-settings-toggle" aria-expanded={settingsOpen}
+              aria-controls="watch-camera-settings" onClick={() => setSettingsOpen((value) => !value)}>
               Camera settings
-            </summary>
-            <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
-            {reachable && selected.state === "live" && (
-              <>
-                <button className={`${buttonStyle} ${detectPeople ? "bg-emerald-950 text-emerald-300" : "bg-slate-800"}`}
-                        aria-pressed={detectPeople} onClick={() => setDetectPeople((value) => !value)}>
-                  YOLO {detectPeople ? "on" : "off"}
-                </button>
-                <button className={`${buttonStyle} ${checkWeapon ? "bg-emerald-950 text-emerald-300" : "bg-slate-800"}`}
-                        title="Review gun-shaped objects in the camera view, including toy replicas"
-                        aria-pressed={checkWeapon} onClick={() => setCheckWeapon((value) => !value)}>
-                  Weapon check {checkWeapon ? "on" : "off"}
-                </button>
-                <button className={`${buttonStyle} ${cloudReview ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
-                        title="Send camera snapshots to OpenAI when someone enters or the scene changes"
-                        aria-pressed={cloudReview} onClick={() => cloudReview ? stopSnapshots() : setReviewCameraId(selected.id)}>
-                  {cloudReview ? "Stop OpenAI snapshots" : "Send snapshots to OpenAI"}
-                </button>
-                <CameraSwitch label="Pulse" checked={pulse} onChange={() => setPulseCameraId(pulse ? null : selected.id)}
-                              description="Send changed scenes to OpenAI sooner with higher-cost priority processing."/>
-                {detectPeople && (
-                  <button className={`${buttonStyle} ${drill ? "bg-sky-950 text-sky-300" : "bg-slate-800"}`}
-                          aria-pressed={drill} onClick={() => setRoomCameras((ids) => ids.includes(selected.id)
-                            ? ids.filter((id) => id !== selected.id) : [...ids, selected.id])}>
-                    Room access
+            </button>
+          </footer>
+          <div id="watch-camera-settings" className="watch-settings" hidden={!settingsOpen}>
+            <div className="watch-action-row watch-settings-actions">
+              {reachable && selected.state === "live" && (
+                <>
+                  <button className="watch-control" aria-pressed={detectPeople} onClick={() => setDetectPeople((value) => !value)}>
+                    YOLO {detectPeople ? "on" : "off"}
                   </button>
-                )}
-                {drill && (
-                  <a className={`${buttonStyle} text-sky-300 underline`} href="/camera-markers.html" target="_blank" rel="noreferrer">
-                    Print badges and tag
-                  </a>
-                )}
-              </>
-            )}
-            <button className={`${buttonStyle} bg-slate-800`} disabled={busy || !reachable}
-                    onClick={() => { setEditor(selected); setError(""); }}>Edit camera</button>
-            {selected.state !== "live" && (
-              <button className={`${buttonStyle} bg-slate-800`} disabled={busy || !reachable || selected.state === "connecting"}
-                      onClick={() => void update(async () => remember(await api.reconnectCamera(selected.id)))}>Retry now</button>
-            )}
-            <button className={`${buttonStyle} ml-auto text-slate-400 hover:text-rose-300`} disabled={busy || !reachable}
-                    onClick={() => {
-                      if (window.confirm(`Remove ${selected.name} and its saved login?`)) {
-                        void update(async () => {
-                          await api.removeCamera(selected.id);
-                          setRoomCameras((ids) => ids.filter((id) => id !== selected.id));
-                          setCameras((items) => items.filter((item) => item.id !== selected.id));
-                          setEditor(null);
-                        });
-                      }
-                    }}>Remove</button>
+                  <button className="watch-control" title="Review gun-shaped objects in the camera view, including toy replicas"
+                    aria-pressed={checkWeapon} onClick={() => setCheckWeapon((value) => !value)}>
+                    Weapon check {checkWeapon ? "on" : "off"}
+                  </button>
+                  <button className="watch-control" aria-pressed={cloudReview}
+                    title="Send camera snapshots to OpenAI when someone enters or the scene changes"
+                    onClick={() => cloudReview ? stopSnapshots() : setReviewCameraId(selected.id)}>
+                    {cloudReview ? "Stop OpenAI snapshots" : "Send snapshots to OpenAI"}
+                  </button>
+                  <CameraSwitch label="Pulse" checked={pulse} onChange={() => setPulseCameraId(pulse ? null : selected.id)}
+                    description="Send changed scenes to OpenAI sooner with higher-cost priority processing."/>
+                  {detectPeople && (
+                    <button className="watch-control" aria-pressed={drill}
+                      onClick={() => setRoomCameras((ids) => ids.includes(selected.id)
+                        ? ids.filter((id) => id !== selected.id) : [...ids, selected.id])}>
+                      Room access
+                    </button>
+                  )}
+                  {drill && <a className="watch-control" href="/camera-markers.html" target="_blank" rel="noreferrer">Print badges and tag</a>}
+                </>
+              )}
+              <button className="watch-control" disabled={busy || !reachable}
+                onClick={(event) => openEditor(selected, event.currentTarget)}>Edit camera</button>
+              {selected.state !== "live" && (
+                <button className="watch-control" disabled={busy || !reachable || selected.state === "connecting"}
+                  onClick={() => void update(async () => remember(await api.reconnectCamera(selected.id)))}>Retry now</button>
+              )}
+              <button className="watch-control watch-remove" disabled={busy || !reachable}
+                onClick={() => {
+                  if (window.confirm(`Remove ${selected.name} and its saved login?`)) {
+                    void update(async () => {
+                      await api.removeCamera(selected.id);
+                      setRoomCameras((ids) => ids.filter((id) => id !== selected.id));
+                      setCameras((items) => items.filter((item) => item.id !== selected.id));
+                      closeEditor();
+                    });
+                  }
+                }}>Remove</button>
             </div>
             {reachable && selected.state === "live" && cloudReview && <ReviewStrip {...review}/>}
             {reachable && <CameraVoice key={selected.id + (selected.stream_id ?? "offline")} id={selected.id}
-                                      stream={selected.state === "live" ? selected.stream_id : null}/>}
-          </details>
+              stream={selected.state === "live" ? selected.stream_id : null}/>}
+          </div>
         </>
       )}
-      {editor && (
-        <CameraEditor key={editor === "new" ? "new" : editor.id} camera={editor === "new" ? undefined : editor}
-                      savedIps={cameras.map((camera) => camera.ip)} busy={busy}
-                      onCancel={() => { setEditor(null); setError(""); }} onSave={(settings) => void update(async () => {
-                        const saved = await api.saveCamera(settings, editor === "new" ? undefined : editor.id);
-                        remember(saved);
-                        if (saved.id !== selected?.id) stopSnapshots();
-                        setSelectedId(saved.id);
-                        setEditor(null);
-                      })} />
-      )}
-      {(error || (selected?.state === "live" && selected.message)) && (
-        <p className="px-4 pb-3 text-sm text-amber-300" role="alert">{error || selected?.message || "Camera service unavailable."}</p>
-      )}
+      {reachable && selected?.state === "live" && selected.message &&
+        <p className="watch-notice" role="status">{selected.message}</p>}
     </section>
   );
 }

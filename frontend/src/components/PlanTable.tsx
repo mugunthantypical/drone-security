@@ -3,19 +3,19 @@ import type { Adaptation, PlanItem } from "../lib/types";
 /** Shows the next configured patrol so feedback adjustments remain visible. */
 export function PlanTable({ plan, adaptations }: { plan: PlanItem[]; adaptations: Adaptation[] }) {
   return (
-    <section className="drone-panel drone-plan rounded-lg border border-slate-800 p-4" aria-labelledby="drone-plan-title">
+    <section className="drone-panel drone-plan" aria-labelledby="drone-plan-title">
       <header className="drone-section-heading">
-        <h2 id="drone-plan-title" className="font-semibold">Next patrol plan</h2>
+        <h2 id="drone-plan-title">Next patrol plan</h2>
         {plan.length > 0 && (
-          <span className="drone-pill">{plan.length} {plan.length === 1 ? "checkpoint" : "checkpoints"}</span>
+          <span className="drone-section-meta">{plan.length} {plan.length === 1 ? "checkpoint" : "checkpoints"}</span>
         )}
       </header>
       {plan.length === 0 ? (
-        <p className="drone-plan-subtitle text-sm text-slate-400">The backend has not returned a route yet.</p>
+        <p className="drone-plan-empty">The backend has not returned a route yet.</p>
       ) : (
         <div className="drone-plan-scroll" tabIndex={0} role="region" aria-label="Patrol checkpoint table">
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-400">
+          <table>
+            <thead>
               <tr>
                 <th scope="col">Checkpoint</th><th scope="col">Zone</th><th scope="col">Priority</th>
                 <th scope="col">Scan duration</th><th scope="col">Threshold adjustment</th>
