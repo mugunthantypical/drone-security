@@ -26,4 +26,6 @@ This log covers the original KY UFO, `FLOW-UFO-303570`, using the standalone Win
 
 **Follow-up.** The operator confirmed that all four motors spin. Why one was stationary at floor idle is still open. The operator also confirmed that pressing **Space** while still holding **V** stopped the motors cleanly when the aircraft was down.
 
+**Full-battery repeat.** With **V** held, the aircraft rose twice near the floor before settling. All four rotors turned slowly on the floor. After **V** was released, all four continued turning for a few seconds before the same marked rotor gradually stopped. This reproduced the idle asymmetry with a full battery and confirmed that the marked motor can turn at floor idle before slowing to a stop. Releasing **V** sends centered sticks with fixed-height mode still set. The laptop sends gyro correction only on **G** and receives no individual motor speeds or height readings. Neither the flight controller's exact corrections nor the cause of the repeated idle asymmetry is established.
+
 The held-V cutoff completes this manual descent sequence. Automatic touchdown detection and a dedicated laptop landing command remain unverified. [GL control format and shared action](https://github.com/marshallrichards/turbodrone/blob/2c09cf864e7c26d2f5e674a11d3d87cc308c3a83/docs/research/cooingdv.md#gl--extended-flight-packet)
