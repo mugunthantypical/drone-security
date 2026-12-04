@@ -55,7 +55,7 @@ The operator confirmed the revised W/S and arrow speed and observed slow V desce
 
 The operator later reported a sudden climb, forward movement and a crash after pressing L at low altitude. Disabled the standalone L action and withdrew the previous landing instructions. V continues to request manual descent. The next steps are a powered-off crash inspection and independent evidence of how the stock app handles landing. A reliable soft landing from the laptop remains unverified.
 
-Recorded two distinct rises during manual descent. The first occurred before floor contact with V still held. The second began on release after the aircraft had descended fully. Documented how the operator can request cutoff once the aircraft is visibly settled on the floor by keeping V held and pressing Space. The response to this sequence remains unverified on the aircraft.
+Recorded two distinct rises during manual descent. The first occurred near the floor with V still held. The operator identifies a downward sensor and attributes the first rise to it. The second began on release after the aircraft had descended fully. Keeping V held and pressing Space once the aircraft is visibly settled addresses the second rise by ending the session before the throttle returns to neutral. The grounded cutoff sequence remains unverified on the aircraft.
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
