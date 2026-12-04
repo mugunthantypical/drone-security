@@ -86,6 +86,7 @@ class BenchCommands:
         self.flag = 0
         self.remaining = 0
         self.sticks = CENTERED
+        self.wait_for_v_release = False
 
     def sticks_for(self, keys):
         if "v" in keys:
@@ -106,6 +107,9 @@ class BenchCommands:
 
     def frame(self, keys, actions):
         """Return the axes, flag and any status from this operator sample."""
+        if self.wait_for_v_release:
+            self.wait_for_v_release = "v" in keys
+            keys = keys - {"v"}
         status = ""
         if self.remaining:
             self.sticks = CENTERED
@@ -113,7 +117,7 @@ class BenchCommands:
         if self.flag:
             self.flag = 0
             return CENTERED, 0, status  # Separate consecutive one-key sequences.
-        if actions and not keys:
+        if actions and (not keys or (actions == {"l"} and keys == {"v"})):
             if actions == {"g"} and not self.takeoff_requested:
                 self.calibration_sent = False
                 self.flag = GYRO_CORRECTION
@@ -126,7 +130,8 @@ class BenchCommands:
                 self.takeoff_requested = False
                 self.flag = ONE_KEY_ACTION
                 self.calibration_sent = False
-                status = "Sending the shared one-key command. Check the aircraft's response."
+                self.wait_for_v_release = "v" in keys
+                status = "Sending the landing request. Check the aircraft's response."
             else:
                 status = "Use G before T. Use L only if the aircraft responded to T."
             if self.flag:
@@ -321,7 +326,7 @@ def run_window(*, live, video):
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, text="G calibrate   T takeoff request   L shared takeoff/land command   Space/Esc cutoff").pack(anchor="w")
-    ttk.Label(panel, text="Hold V to descend with pitch, roll and yaw centered. Release to center.").pack(anchor="w", pady=(4, 0))
+    ttk.Label(panel, text="Hold V to descend. Press L once while airborne to request landing.").pack(anchor="w", pady=(4, 0))
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)

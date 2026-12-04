@@ -1,12 +1,14 @@
 # KY UFO camera on Windows
 
+See the [flight test log](ky-ufo-flight-log.md) for the operator's observations, the changes made after each test, and the results.
+
 ## Standalone keyboard controller with camera
 
 **Verified on December 4, 2026.** The operator got a motor response from the laptop by pressing **G**, then **T** promptly after calibration. In flight, all four arrow keys produced movement, with **↑/↓** moving the aircraft forward and backward. The operator reported that **L** worked and **Esc** cut motor power. A soft touchdown is still unverified.
 
 **Throttle and yaw, December 5, 2026.** The operator previously saw no response to **W/S**, **A/D**, or **V** at laptop stick values of 109–146. A USB recording of the KY UFO iPhone app showed both throttle and yaw reaching 0 and 255 during left-stick input. Neutral was 128. Pitch and roll stayed centered during those samples, and the two GL flag bytes were `00 02`. The operator used both sticks to stabilize the aircraft. The trace also showed separate pitch and roll corrections later in the flight.
 
-The operator confirmed that **W** climbs and **S** descends at the laptop's 89–164 throttle range. Yaw uses the same range. The response to **A/D** at this setting and to **V** remains unconfirmed. The operator reported weak movement with the arrows at 109–146. The standalone controller now sends 97–156 for arrow-key pitch and roll, or 40% of its configured travel from center. The new arrow range still needs a flight check.
+The operator confirmed that **W** climbs and **S** descends at the laptop's 89–164 throttle range and reported good arrow-key speed at the new 97–156 pitch and roll range. Yaw uses the same range as throttle. The response to **A/D** at this setting remains unconfirmed. The operator also confirmed that holding **V** produces a slow descent and observed the drone rise again after touching the floor.
 
 Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
 
@@ -29,7 +31,7 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | L | Request the same action again only after observing that T worked |
 | Space / Esc | Request motor cutoff and end the session |
 
-Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** alone, with pitch, roll and yaw centered. The controller has no altitude or touchdown feedback. **L** sends the aircraft's shared takeoff/land action. **Space / Esc** cuts motor power.
+Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** alone, with pitch, roll and yaw centered. The controller has no altitude or touchdown feedback. While airborne, pressing **L** once sends the shared takeoff/land action and overrides a held **V**. The held **V** stays suppressed until released. **Space / Esc** cuts motor power.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 

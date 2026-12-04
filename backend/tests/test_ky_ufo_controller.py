@@ -84,6 +84,25 @@ def test_v_and_s_alone_transmit_identical_descent_frames():
         assert control_packet(s_axes, s_flag) == control_packet(v_axes, v_flag)
 
 
+def test_explicit_land_interrupts_v_after_takeoff_and_requires_new_v_press():
+    state = controller.BenchCommands()
+    assert state.frame({"v"}, {"l"})[1] == 0
+    state.calibration_sent = True
+    assert state.frame(set(), {"t"})[:2] == (CENTERED, ONE_KEY_ACTION)
+    for _ in range(20):
+        state.sent()
+    assert state.frame(set(), set())[:2] == (CENTERED, 0)
+    assert state.frame({"v"}, set())[0][2] < 128
+    for tick in range(20):
+        actions = {"l"} if tick == 0 else set()
+        assert state.frame({"v"}, actions)[:2] == (CENTERED, ONE_KEY_ACTION)
+        state.sent()
+    assert state.frame({"v"}, set())[:2] == (CENTERED, 0)
+    assert state.frame({"v"}, set())[:2] == (CENTERED, 0)
+    assert state.frame(set(), set())[:2] == (CENTERED, 0)
+    assert state.frame({"v"}, set())[0][2] < 128
+
+
 def test_arrow_keys_reach_wider_range_with_throttle_and_yaw_centered():
     for key, target in (("up", (128, 156, 128, 128)), ("down", (128, 97, 128, 128)),
                         ("left", (97, 128, 128, 128)), ("right", (156, 128, 128, 128))):
