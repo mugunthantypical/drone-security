@@ -385,7 +385,7 @@ def main(argv=None):
         link = ManualLink()
         try:
             link.open(address=address)
-            print(f"{adapter} {address} → {VIDEO_PEER[0]}:{VIDEO_PEER[1]} · GL 101 replied.")
+            print(f"{adapter} {address} -> {VIDEO_PEER[0]}:{VIDEO_PEER[1]}. GL 101 replied.")
         finally:
             link.close()
         return
