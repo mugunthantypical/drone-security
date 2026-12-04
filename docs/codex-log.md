@@ -37,6 +37,8 @@ Added continuous manual stick input to the KY UFO localhost viewer. Verified sus
 
 The Windows viewer received video and GL ID 101 but recorded no browser manual session during the reported attempt. Added a read-only browser connection check and made the preview and active control states visible above the video. Verified the connection check and preview button feedback in the operator’s actual viewer tab.
 
+Traced 299 movement packets from the real keyboard session. Matched the GL fixed-height flag and checksum to the published FLOW-UFO client and added byte-for-byte tests. On the secured aircraft, the repeated ten-packet low-throttle test produced no visible shaft movement. The camera resumed after the check.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

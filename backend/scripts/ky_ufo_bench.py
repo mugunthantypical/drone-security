@@ -13,6 +13,9 @@ from scripts.ky_ufo_keys import ConsoleUpKey
 from scripts.ky_ufo_source import HEARTBEAT, VIDEO_PEER, camera_local_address
 
 
+GL_FIXED_HEIGHT = 0x02  # KY UFO sets this bit in the second GL flag byte.
+
+
 def gl_encoder_model():
     # The upstream adapter constructor starts networking. Use its encoder alone
     # so only the socket bound to the verified Wi-Fi interface can transmit.
@@ -26,6 +29,10 @@ def gl_encoder_model():
     class Encoder(CooingdvRcProtocolAdapter):
         def __init__(self):
             self._variant_override = self.DEVICE_GL
+
+        def _build_gl_flags(self, model):
+            flags1, flags2 = super()._build_gl_flags(model)
+            return flags1, flags2 | GL_FIXED_HEIGHT
 
     return Encoder(), CooingdvRcModel()
 
@@ -43,8 +50,8 @@ def bench_packets():
     if not (len(neutral) == len(up) == len(cutoff) == 21
             and up[5] > neutral[5]
             and up[:5] == neutral[:5] and up[6:19] == neutral[6:19]
-            and up[7:9] == b"\x00\x00" and cutoff[3:7] == neutral[3:7]
-            and cutoff[7:9] == b"\x02\x00"):
+            and up[7:9] == bytes([0, GL_FIXED_HEIGHT]) and cutoff[3:7] == neutral[3:7]
+            and cutoff[7:9] == bytes([2, GL_FIXED_HEIGHT])):
         raise RuntimeError("Unexpected GL throttle or cutoff encoding. Check cancelled.")
     return up, cutoff
 

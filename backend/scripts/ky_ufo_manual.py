@@ -2,7 +2,7 @@
 import socket
 import time
 
-from scripts.ky_ufo_bench import gl_encoder_model, verify_peer
+from scripts.ky_ufo_bench import GL_FIXED_HEIGHT, gl_encoder_model, verify_peer
 from scripts.ky_ufo_source import HEARTBEAT, KY_GL_IDS, KY_TC_IDS, VIDEO_PEER, camera_local_address
 
 
@@ -34,8 +34,8 @@ class ManualLink:
         self.model.emergency_stop()
         self.cutoff = self.encoder.build_control_packet(self.model)
         if (len(self.neutral) != 21 or len(self.cutoff) != 21
-                or self.neutral[3:9] != bytes([128, 128, 128, 128, 0, 0])
-                or self.cutoff[3:9] != bytes([128, 128, 128, 128, 2, 0])):
+                or self.neutral[3:9] != bytes([128, 128, 128, 128, 0, GL_FIXED_HEIGHT])
+                or self.cutoff[3:9] != bytes([128, 128, 128, 128, 2, GL_FIXED_HEIGHT])):
             raise RuntimeError("Unexpected GL stick encoder. Manual control cancelled.")
         self.link = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.frames = 0

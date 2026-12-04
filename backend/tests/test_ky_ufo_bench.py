@@ -103,15 +103,13 @@ def test_pinned_gl_encoder_sends_throttle_only_and_centers_for_cutoff(monkeypatc
         pytest.skip("Optional TurboDrone checkout is absent")
     monkeypatch.setattr(bench.socket, "socket", Mock(side_effect=AssertionError("unexpected network access")))
     monkeypatch.setattr(bench.sys, "path", list(bench.sys.path))
+    encoder, model = bench.gl_encoder_model()
+    neutral = encoder.build_control_packet(model)
     up, cutoff = bench.bench_packets()
-    assert len(up) == len(cutoff) == 21
-    assert up[:3] == cutoff[:3] == bytes([3, 0x66, 0x14])
-    assert up[3:9] == bytes([128, 128, 146, 128, 0, 0])
-    assert cutoff[3:9] == bytes([128, 128, 128, 128, 2, 0])
-    for packet in (up, cutoff):
-        assert packet[9:19] == bytes(10)
-        assert packet[19] == packet[3] ^ packet[4] ^ packet[5] ^ packet[6] ^ packet[7] ^ packet[8]
-        assert packet[20] == 0x99
+    # Expected wire bytes from the documented GL layout and fixed-height mode.
+    assert neutral == bytes.fromhex("03 66 14 80 80 80 80 00 02 00 00 00 00 00 00 00 00 00 00 02 99")
+    assert up == bytes.fromhex("03 66 14 80 80 92 80 00 02 00 00 00 00 00 00 00 00 00 00 10 99")
+    assert cutoff == bytes.fromhex("03 66 14 80 80 80 80 02 02 00 00 00 00 00 00 00 00 00 00 00 99")
 
 
 def test_control_only_resumes_its_viewer_lease_on_error(monkeypatch):

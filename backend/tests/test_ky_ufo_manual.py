@@ -52,7 +52,7 @@ class Model:
 
 class Encoder:
     def build_control_packet(self, model):
-        prefix = [3, 102, 20, model.roll, model.pitch, model.throttle, model.yaw, 2 * model.stopped, 0]
+        prefix = [3, 102, 20, model.roll, model.pitch, model.throttle, model.yaw, 2 * model.stopped, 2]
         model.stopped = False
         return bytes(prefix + [0] * 11 + [153])
 
@@ -79,7 +79,7 @@ def test_long_hold_is_renewed_by_live_input_and_peer_heartbeats(bench):
         status = session.step(["ArrowUp"])
     assert status["frames"] == 801 and status["reply_age_s"] < 3
     assert status["axes"] == {"roll": 128, "pitch": 128, "throttle": 146, "yaw": 128}
-    assert sock.sent[-1][3:9] == bytes([128, 128, 146, 128, 0, 0])
+    assert sock.sent[-1][3:9] == bytes([128, 128, 146, 128, 0, 2])
     assert sock.sent.count(manual.HEARTBEAT) >= 40
     assert session.step([])["frames"] == 801
     assert sock.sent[-1] == session.cutoff
@@ -93,14 +93,14 @@ def test_long_hold_is_renewed_by_live_input_and_peer_heartbeats(bench):
 def test_release_conflicting_inputs_and_subsequent_strokes(bench):
     session, sock, _ = bench
     session.step(["ArrowDown", "KeyS", "KeyA", "ArrowLeft"], 100)
-    assert sock.sent[-1][3:9] == bytes([50, 50, 50, 50, 0, 0])
+    assert sock.sent[-1][3:9] == bytes([50, 50, 50, 50, 0, 2])
     both = session.step(["KeyW", "KeyS", "ArrowUp", "ArrowDown"])
     assert set(both["axes"].values()) == {128}
     assert sock.sent[-1] == session.cutoff
     session.step(["KeyW", "KeyD", "ArrowUp", "ArrowRight"], 50)
-    assert sock.sent[-1][3:9] == bytes([164, 164, 164, 164, 0, 0])
+    assert sock.sent[-1][3:9] == bytes([164, 164, 164, 164, 0, 2])
     session.step(["KeyW", "KeyS", "KeyD"], 25)
-    assert sock.sent[-1][3:9] == bytes([146, 128, 128, 128, 0, 0])
+    assert sock.sent[-1][3:9] == bytes([146, 128, 128, 128, 0, 2])
     for _ in range(12):
         session.step([])
     assert sock.sent.count(session.cutoff) == 1 + manual.CUTOFF_REPEATS
@@ -184,9 +184,9 @@ def test_pinned_encoder_axis_bytes_and_release(monkeypatch):
     session.open()
     session.step(["ArrowUp", "KeyA"], 50)
     movement = sock.sent[-1]
-    assert movement[3:9] == bytes([89, 128, 164, 128, 0, 0])
-    assert movement[19] == 89 ^ 128 ^ 164 ^ 128
+    assert movement[3:9] == bytes([89, 128, 164, 128, 0, 2])
+    assert movement[19] == 89 ^ 128 ^ 164 ^ 128 ^ 2
     session.step([])
-    assert sock.sent[-1][3:9] == bytes([128, 128, 128, 128, 2, 0])
-    assert sock.sent[-1][19] == 2
+    assert sock.sent[-1][3:9] == bytes([128, 128, 128, 128, 2, 2])
+    assert sock.sent[-1][19] == 0
     session.close()
