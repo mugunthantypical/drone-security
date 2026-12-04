@@ -107,7 +107,7 @@ def main():
     print("For continuous keyboard control, open http://127.0.0.1:5174/ and expand Keyboard controls.")
     print("This terminal runs the short half-second check.")
     print("With power off, remove all four propellers. Set the drone on the table and power it on.")
-    print("Keep the handheld radio controller off. Close KY UFO on the phone and connect Windows to FLOW-UFO-303570.")
+    print("Keep the handheld radio controller off. Close KY UFO on the phone and connect Windows to the drone's Wi-Fi.")
     print("If a shaft keeps spinning after release, switch the drone off.")
     if input("Type READY and press Enter when the propellers are off: ").strip() != "READY":
         print("Cancelled.")

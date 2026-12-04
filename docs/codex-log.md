@@ -71,6 +71,8 @@ Added **Start camera** and **Stop camera** to the standalone KY UFO window so op
 
 Added **Rotate view** to turn the standalone live and YOLO pictures together in quarter turns. The operator's sideways-camera screenshot informed the 90° clockwise default in `ky_ufo_camera.rotation_degrees`. Confirmed the default on both panes using the live camera and checked all four orientations in the controller tests.
 
+After the laptop restarted, the replacement KY UFO joined as `FLOW-UFO-d4791c`. Added it alongside the original in `ky_ufo_camera.wifi_ssids` so the viewer and controller can use either configured drone. On the replacement, localhost decoded live video and the connection check received GL 101. Key-to-motor response is pending the operator's bench test.
+
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
 - Telegram inline Confirm/False-alarm buttons + `getUpdates` polling → `Adapter.apply`

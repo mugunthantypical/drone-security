@@ -31,20 +31,32 @@ def _windows_output(*command: str) -> str:
     return result.stdout
 
 
+def configured_wifi_ssids() -> tuple[str, ...]:
+    from dronesec.config import load_yaml
+
+    camera = load_yaml("settings.yaml").get("ky_ufo_camera", {})
+    return tuple(camera.get("wifi_ssids", (SSID,)))
+
+
 def drone_network() -> tuple[str, str, str]:
     """Return the Wi-Fi adapter, its selected IPv4 address and the drone gateway."""
     if os.name != "nt":
         raise ValueError("This viewer checks the drone connection through Windows Wi-Fi.")
     interfaces = _windows_output("netsh", "wlan", "show", "interfaces")
+    ssids = configured_wifi_ssids()
     adapter = ""
+    matches = []
     for line in interfaces.splitlines():
         field, _, value = line.strip().partition(":")
         if field.strip() == "Name":
             adapter = value.strip()
-        elif field.strip() == "SSID" and value.strip() == SSID and adapter:
-            break
-    else:
-        raise ValueError(f"Waiting for Windows Wi-Fi to connect to {SSID}.")
+        elif field.strip() == "SSID" and value.strip() in ssids and adapter:
+            matches.append((adapter, value.strip()))
+    if not matches:
+        raise ValueError(f"Waiting for Windows Wi-Fi to connect to {' or '.join(ssids)}.")
+    if len(matches) > 1:
+        raise ValueError("More than one configured KY UFO network is connected. Disconnect the other drone.")
+    adapter, ssid = matches[0]
 
     addresses = []
     gateways = []
@@ -73,7 +85,7 @@ def drone_network() -> tuple[str, str, str]:
         not advertised and any(address.rsplit(".", 1)[0] == gateway.rsplit(".", 1)[0] for address in addresses)
     )]
     if len(candidates) != 1:
-        raise ValueError(f"{SSID} is on {adapter}, but Windows has no unambiguous KY UFO IPv4 route.")
+        raise ValueError(f"{ssid} is on {adapter}, but Windows has no unambiguous KY UFO IPv4 route.")
     gateway = candidates[0]
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as routing:
         routing.connect((gateway, 7099 if gateway == HOST else 8800))
@@ -95,7 +107,7 @@ class KyUfoCameraSource:
     """Sequential capture API for a dedicated process with its own FFmpeg options."""
 
     def __init__(self, *, external_keepalive: bool = False):
-        self.message = f"Waiting for Windows Wi-Fi to connect to {SSID}."
+        self.message = "Waiting for Windows Wi-Fi to connect to a configured KY UFO network."
         self._external_keepalive = external_keepalive
         self._capture = None
         self._socket = None

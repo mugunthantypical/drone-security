@@ -12,7 +12,7 @@ On December 4, 2026, the operator got a motor response from the laptop by pressi
 
 The operator confirmed that **W** climbs and **S** descends at the laptop's 89–164 throttle range. A later directional check found that **↓** moved backward as expected, while **↑** felt weak at its target of 156. At the revised target of 168, the operator saw good initial forward speed and then a slowdown while the displayed **TX pitch** held at 168. During a long **V** hold at its earlier setting, the aircraft rose briefly as it approached the floor, then descended fully. The operator identifies a downward sensor and suspects its response near the floor overrode the descent. A second rise began when **V** was released and the laptop returned the throttle to neutral. The laptop cannot read the downward sensor.
 
-Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
+Keep one Windows Wi-Fi adapter on `pops` and join the drone on the other. This setup uses **Wi-Fi 2 (Realtek USB)** for `pops` and **Wi-Fi (Intel)** for the drone. The original `FLOW-UFO-303570` and replacement `FLOW-UFO-d4791c` are listed in `ky_ufo_camera.wifi_ssids` in the [camera settings](../../config/settings.yaml). Connect to one configured drone at a time. From the repository root in PowerShell, run:
 
 ```powershell
 .\backend\.venv\Scripts\python.exe backend/scripts/ky_ufo_controller.py --check
@@ -106,7 +106,7 @@ The phone app showed video while connected to `FLOW-UFO-303570`. The iPhone repo
    ```
 
 2. Open [the laptop camera viewer](http://127.0.0.1:5174). Close KY UFO on the phone and disconnect the phone from the drone so it releases the stream.
-3. Keep the powered drone on a stable surface and join `FLOW-UFO-303570` from Windows. With a single Wi-Fi adapter, internet access through the home Wi-Fi pauses. The viewer runs locally. An active Ethernet internet connection lets the laptop stay online during the test.
+3. Keep the powered drone on a stable surface and join its configured Wi-Fi from Windows. With a single Wi-Fi adapter, internet access through the home Wi-Fi pauses. The viewer runs locally. A second adapter or Ethernet internet connection lets the laptop stay online during the test.
 4. The page updates automatically. If it displays a picture, move an object in front of the camera to verify live video. If it reports a stream error, note the message. Reconnect Windows to the original Wi-Fi when finished. Ctrl+C in the viewer terminal stops the server.
 
 The viewer reads camera video and sends the camera keepalive. During a manual bench session it pauses video and uses the same Wi-Fi adapter for stick input.

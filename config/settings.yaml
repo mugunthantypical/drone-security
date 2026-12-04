@@ -123,6 +123,7 @@ camera_detection:
 
 ky_ufo_camera:
   rotation_degrees: 90  # Clockwise rotation before native preview and detection.
+  wifi_ssids: [FLOW-UFO-303570, FLOW-UFO-d4791c]  # Join one configured drone at a time.
 
 ky_ufo_yolo:
   sample_s: 0.5  # Minimum interval between sampled frames.

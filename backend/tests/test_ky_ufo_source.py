@@ -96,9 +96,10 @@ def test_overlapping_subnet_guard_rejects_route_through_other_adapter(monkeypatc
     routing.send.assert_not_called()
 
 
-def test_detects_drone_gateway_on_second_wifi_not_internet_adapter(monkeypatch):
+@pytest.mark.parametrize("ssid", [ky.SSID, "FLOW-UFO-d4791c"])
+def test_detects_configured_drone_gateway_on_second_wifi_not_internet_adapter(monkeypatch, ssid):
     monkeypatch.setattr(ky, "os", SimpleNamespace(name="nt"))
-    netsh = f" Name : Wi-Fi\n SSID : pops\n Name : Wi-Fi 2\n SSID : {ky.SSID}\n"
+    netsh = f" Name : Wi-Fi\n SSID : pops\n Name : Wi-Fi 2\n SSID : {ssid}\n"
     ipconfig = ("Wireless LAN adapter Wi-Fi:\n   IPv4 Address: 192.168.0.2\n"
                 "   Default Gateway : 192.168.0.1\n"
                 "Wireless LAN adapter Wi-Fi 2:\n   IPv4 Address: 192.168.169.100(Preferred)\n"
@@ -111,6 +112,17 @@ def test_detects_drone_gateway_on_second_wifi_not_internet_adapter(monkeypatch):
     assert ky.drone_network() == ("Wi-Fi 2", "192.168.169.100", "192.168.169.1")
     routing.connect.assert_called_once_with(("192.168.169.1", 8800))
     routing.send.assert_not_called()
+
+
+def test_requires_one_configured_drone_before_opening_a_socket(monkeypatch):
+    monkeypatch.setattr(ky, "os", SimpleNamespace(name="nt"))
+    netsh = f" Name : Wi-Fi\n SSID : {ky.SSID}\n Name : Wi-Fi 2\n SSID : FLOW-UFO-d4791c\n"
+    monkeypatch.setattr(ky, "_windows_output", Mock(return_value=netsh))
+    socket_factory = Mock()
+    monkeypatch.setattr(ky.socket, "socket", socket_factory)
+    with pytest.raises(ValueError, match="More than one configured KY UFO network"):
+        ky.drone_network()
+    socket_factory.assert_not_called()
 
 
 def test_controller_owned_heartbeat_leaves_camera_socket_unused(camera_io):
