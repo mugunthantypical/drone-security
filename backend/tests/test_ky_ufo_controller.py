@@ -125,9 +125,11 @@ def test_native_gateway_is_detected_without_using_classic_control(monkeypatch):
         controller.verified_route()
 
 
-def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(monkeypatch):
+@pytest.mark.parametrize("held_descent", [False, True])
+def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(monkeypatch, held_descent):
     sent = []
     stop = Event()
+    cutoff_requested = Event()
     updates = SimpleQueue()
     now = 0.0
 
@@ -135,9 +137,13 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
         nonlocal now
         now += duration
         if now >= 1.1:
+            if held_descent:
+                cutoff_requested.set()
             stop.set()
 
     def read(_):
+        if held_descent:
+            return ({"v"} if now >= 0.2 else set()), set()
         return ({"w"} if 0.2 <= now < 0.35 else set()), set()
 
     def open_link(*, address):
@@ -152,16 +158,23 @@ def test_live_worker_continues_neutral_and_cuts_off_when_operator_ends_session(m
     monkeypatch.setattr(controller, "time", SimpleNamespace(monotonic=lambda: now, sleep=wait))
     monkeypatch.setattr(stop, "wait", wait)
     monkeypatch.setattr(controller.OperatorInput, "read", lambda _, tick: read(tick))
-    controller.send_loop(controller.OperatorInput(), stop, Event(), updates, live=True)
+    controller.send_loop(controller.OperatorInput(), stop, cutoff_requested, updates, live=True)
 
     sticks, stops = sent[:-4], sent[-4:]
     assert len(sticks) == 22
     assert all(b[0] - a[0] == pytest.approx(0.05) for a, b in zip(sticks, sticks[1:]))
-    assert sticks[0][1] == sticks[-1][1] == control_packet()
-    assert 128 < max(packet[5] for _, packet in sticks) < 146
+    assert sticks[0][1] == control_packet()
+    if held_descent:
+        # Stop while V is down, without publishing another ordinary stick frame.
+        assert sticks[-1][1] == control_packet((128, 128, 89, 128))
+        assert all(packet[5] <= 128 for _, packet in sticks)
+    else:
+        assert sticks[-1][1] == control_packet()
+        assert 128 < max(packet[5] for _, packet in sticks) < 146
     assert all(packet == cutoff for _, packet in stops)
     events = []
     while not updates.empty():
         events.append(updates.get())
     logs = [message for kind, message in events if kind == "packet"]
-    assert len(logs) == 2 and "80 80 8c 80" in logs[1]
+    assert len(logs) == 2
+    assert ("V descent  03 66 14 80 80 59 80" if held_descent else "80 80 8c 80") in logs[1]

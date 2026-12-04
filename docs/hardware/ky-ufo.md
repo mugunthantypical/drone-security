@@ -10,7 +10,7 @@ On December 4, 2026, the operator got a motor response from the laptop by pressi
 
 **Throttle and yaw, December 5, 2026.** The operator previously saw no response to **W/S**, **A/D**, or **V** at laptop stick values of 109–146. A USB recording of the KY UFO iPhone app showed both throttle and yaw reaching 0 and 255 during left-stick input. Neutral was 128. Pitch and roll stayed centered during those samples, and the two GL flag bytes were `00 02`. The operator used both sticks to stabilize the aircraft. The trace also showed separate pitch and roll corrections later in the flight.
 
-The operator confirmed that **W** climbs and **S** descends at the laptop's 89–164 throttle range and reported good arrow-key speed at the new 97–156 pitch and roll range. Yaw uses the same range as throttle. The response to **A/D** at this setting remains unconfirmed. The operator also confirmed that holding **V** produces a slow descent and observed the drone rise again after touching the floor.
+The operator confirmed that **W** climbs and **S** descends at the laptop's 89–164 throttle range and reported good arrow-key speed at the new 97–156 pitch and roll range. Yaw uses the same range as throttle. The response to **A/D** at this setting remains unconfirmed. During a long **V** hold, the aircraft slowed, rose once before reaching the floor, then descended fully while the key was still held. It began rising again when the operator released **V**. The laptop requests downward throttle throughout the hold and returns to neutral on release. The cause of the aircraft's rises remains unknown.
 
 Keep one Windows Wi-Fi adapter on `pops` and join `FLOW-UFO-303570` on the other. On the laptop checked December 4, **Wi-Fi 2 (Realtek USB)** was on `pops`, leaving **Wi-Fi (Intel)** available for the drone. From the repository root in PowerShell, run:
 
@@ -33,7 +33,9 @@ The first command checks the adapter, the Windows route and the GL 101 heartbeat
 | L | Disabled. Displays a status message |
 | Space / Esc | Request motor cutoff and end the session |
 
-Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** alone, with pitch, roll and yaw centered. The controller has no altitude or touchdown feedback. **Space / Esc** cuts motor power immediately.
+Held inputs move up to four stick units per 50 ms frame. From center, the arrows reach their limits within eight frames. **W/S**, **A/D**, and **V** take up to ten frames. Release centers the axis on the next frame. **V** requests the same downward throttle as **S** alone, with pitch, roll and yaw centered. The controller has no altitude or touchdown feedback.
+
+**Motor cutoff after a manual descent.** Wait until you can see the drone fully resting on the floor and settled. Keep **V** held and press **Space** to send the motor cutoff and end the session. **Esc** also requests immediate cutoff. A dip or momentary touch does not confirm the aircraft has settled. This sequence still needs physical verification.
 
 The control thread sends 20 frames per second, including neutral frames between keypresses, plus a separate one-second heartbeat. The console and controller window display a representative packet in hex once per second. A focus loss or stale heartbeat ends the bench session. Successful sends and GL 101 replies establish communication. The operator must verify actual gyro and motor response on the aircraft.
 

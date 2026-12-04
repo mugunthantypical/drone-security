@@ -317,7 +317,8 @@ def run_window(*, live, video):
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, text="G calibrate   T takeoff request   L disabled   Space/Esc cutoff").pack(anchor="w")
-    ttk.Label(panel, text="Hold V for manual descent. Landing from the laptop is unverified.").pack(anchor="w", pady=(4, 0))
+    ttk.Label(panel, text="Hold V for manual descent. Once fully down and still, keep V held and press Space.",
+              wraplength=650).pack(anchor="w", pady=(4, 0))
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)
