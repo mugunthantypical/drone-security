@@ -211,3 +211,21 @@ def test_forward_pitch_stays_at_target_for_sustained_hold_until_release():
     assert samples[0][:2] == ((128, 132, 128, 128), 0)
     assert all(axes == (128, 168, 128, 128) and flag == 0 for axes, flag, _ in samples[9:])
     assert state.frame(set(), set(), now=10.05)[:2] == (CENTERED, 0)
+
+
+def test_forward_timer_keeps_first_slowdown_mark_and_resets_for_next_hold():
+    timer = controller.ForwardTiming()
+    assert timer.observe(1.0, forward=False, marked=True) is None
+    assert timer.observe(2.0, forward=True, marked=False) == "Forward hold 0.0 s"
+    assert "marked at 1.25 s" in timer.observe(3.25, forward=True, marked=True)
+    assert "marked at 1.25 s" in timer.observe(3.75, forward=True, marked=True)
+    assert timer.observe(4.0, forward=False, marked=False) == "Last forward hold 2.00 s   Slowdown marked at 1.25 s"
+    assert timer.observe(5.0, forward=True, marked=False) == "Forward hold 0.0 s"
+
+
+def test_slowdown_marker_does_not_change_control_frames():
+    marked = controller.BenchCommands()
+    plain = controller.BenchCommands()
+    for _ in range(20):
+        assert marked.frame({"up"}, {"m"}) == plain.frame({"up"}, set())
+    assert marked.frame(set(), {"m"}) == plain.frame(set(), set())

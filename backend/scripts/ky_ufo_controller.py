@@ -30,7 +30,7 @@ KEYS_BY_AXIS = {
 }
 STICK_KEYS = frozenset(key for pair in KEYS_BY_AXIS.values() for key in pair) | {"v"}
 TURN_KEYS = {"q": "a", "e": "d"}
-ACTION_KEYS = frozenset("gtl") | TURN_KEYS.keys()
+ACTION_KEYS = frozenset("gtlm") | TURN_KEYS.keys()
 INTERVAL = 0.05  # GL stick cadence of the reference controller.
 COMMAND_FRAMES = 20
 INPUT_TIMEOUT = 0.3
@@ -117,6 +117,7 @@ class BenchCommands:
 
     def frame(self, keys, actions, *, now=None):
         """Return the axes, flag and any status from this operator sample."""
+        actions = actions - {"m"}
         landing_disabled = "l" in actions
         status = "L is disabled. This controller has no verified landing command." if landing_disabled else ""
         if self.remaining:
@@ -167,6 +168,30 @@ class BenchCommands:
             self.remaining -= 1
             if self.remaining == 0 and self.flag == GYRO_CORRECTION:
                 self.calibration_sent = True
+
+
+class ForwardTiming:
+    """Measure outgoing forward input and the first operator mark in each hold."""
+
+    def __init__(self):
+        self.started = None
+        self.mark = None
+
+    def observe(self, now, *, forward, marked):
+        if self.started is None:
+            if not forward:
+                return None
+            self.started = now
+            self.mark = None
+
+        elapsed = now - self.started
+        if forward and marked and self.mark is None:
+            self.mark = elapsed
+        mark_text = "" if self.mark is None else f"   Slowdown marked at {self.mark:.2f} s"
+        if forward:
+            return f"Forward hold {elapsed:.1f} s{mark_text}"
+        self.started = None
+        return f"Last forward hold {elapsed:.2f} s{mark_text}"
 
 
 @contextmanager
@@ -257,6 +282,8 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
     end_message = "Controls ended."
     reported_flag = 0
     reported_pitch = None
+    forward_timing = ForwardTiming()
+    reported_timing = None
     resources = ExitStack()
     try:
         if live:
@@ -287,6 +314,11 @@ def send_loop(operator, stop, cutoff_requested, updates, *, live=False, preview=
             if axes[1] != reported_pitch:
                 reported_pitch = axes[1]
                 updates.put(("pitch", f"{label} pitch {reported_pitch}"))
+            timing = forward_timing.observe(now, forward="up" in keys and axes[1] > CENTER and not flag,
+                                            marked="m" in actions)
+            if timing is not None and timing != reported_timing:
+                reported_timing = timing
+                updates.put(("forward_timing", timing))
             commands.sent()
             manual_yaw = next(iter(keys)) if keys in ({"a"}, {"d"}) and axes[3] != CENTER and not flag else None
             if measured_turn is not None and manual_yaw != measured_turn[0]:
@@ -360,6 +392,7 @@ def run_window(*, live, video, turn_times=None):
     last_command = tk.StringVar()
     turn_readout = tk.StringVar()
     pitch_readout = tk.StringVar()
+    forward_readout = tk.StringVar(value="Hold ↑ to time forward input. Press M to mark the slowdown.")
     ttk.Label(panel, textvariable=status, wraplength=650).pack(anchor="w")
     ttk.Label(panel, text="W/S throttle   A/D yaw   ↑/↓ pitch   ←/→ roll").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, text="G calibrate   T takeoff request   L disabled   Space/Esc cutoff").pack(anchor="w")
@@ -369,6 +402,7 @@ def run_window(*, live, video, turn_times=None):
               wraplength=650).pack(anchor="w")
     ttk.Label(panel, textvariable=turn_readout).pack(anchor="w")
     ttk.Label(panel, textvariable=pitch_readout).pack(anchor="w")
+    ttk.Label(panel, textvariable=forward_readout).pack(anchor="w")
     ttk.Label(panel, textvariable=packet, font="TkFixedFont").pack(anchor="w", pady=(6, 0))
     ttk.Label(panel, textvariable=last_command, wraplength=650).pack(anchor="w")
     picture = ttk.Label(panel)
@@ -398,6 +432,7 @@ def run_window(*, live, video, turn_times=None):
         last_command.set("")
         turn_readout.set("")
         pitch_readout.set("")
+        forward_readout.set("Hold ↑ to time forward input. Press M to mark the slowdown.")
         status.set("Connecting to the drone…" if live else "Starting keyboard preview…")
         start_button.configure(state="disabled")
         root.focus_set()
@@ -446,6 +481,8 @@ def run_window(*, live, video, turn_times=None):
                 print(message, flush=True)
             elif kind == "pitch":
                 pitch_readout.set(message)
+            elif kind == "forward_timing":
+                forward_readout.set(message)
             else:
                 status.set(message)
                 print(message, flush=True)

@@ -56,3 +56,13 @@ An offline 201-frame replay reached pitch 168 on frame ten and held it until key
 The operator repeated the test and saw **TX pitch** start at 128, reach 168, and stay at 168 while the aircraft slowed. This verifies the laptop's command output during the symptom. The next comparison is to hold **↑** in opposite headings over the same clear area, at a similar height and charge, and see whether the slowdown follows time from keypress or the aircraft's location. No further pitch increase was made.
 
 **Quick reversals in a clear path.** The operator repeated the sequence about three times. The initial forward motion slowed partway, the first backward motion went farther, and after a quick switch back to forward, the aircraft went farther forward but slowed partway on the next backward pass. An offline reversal replay always targeted 168 forward and 97 backward, with one centered frame at the direction change, then the normal ramp. It showed no history-dependent change in the commanded limits. Compare equal holds beginning from a settled hover before attempting another change in pitch strength.
+
+## Forward-distance trials
+
+Record one row per **↑** hold, starting from a settled hover at a similar height and charge. Take the start and end readings directly below the same point on the aircraft at keypress and release. The optional **M** mark is the time when the operator first noticed a slowdown. Leave that cell blank for an unmarked trial. Forward distance is the end tape reading minus the start reading. All measurements below are pending. [Tape setup and timing instructions](ky-ufo.md#measuring-forward-distance)
+
+| Trial | Battery condition | Time to slowdown mark (s) | Full ↑ hold (s) | Start (cm) | End (cm) | Forward distance (cm) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | | | | | | |
+| 2 | | | | | | |
+| 3 | | | | | | |
