@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
 const paths = {
+  expand: <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>,
+  collapse: <path d="M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5"/>,
+  queue: <><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></>,
   camera: <><rect x="2.5" y="6.5" width="13" height="11" rx="2"/><path d="m15.5 10 5.5-3v10l-5.5-3"/></>,
   decisions: <><rect x="8" y="3" width="8" height="5" rx="1.4"/><rect x="2" y="16" width="7" height="5" rx="1.3"/><rect x="15" y="16" width="7" height="5" rx="1.3"/><path d="M12 8v4M5.5 16v-4h13v4"/></>,
   drone: <><path d="m8 8 8 8m0-8-8 8"/><rect x="9" y="9" width="6" height="6" rx="2"/><circle cx="5" cy="5" r="3.2"/><circle cx="19" cy="5" r="3.2"/><circle cx="5" cy="19" r="3.2"/><circle cx="19" cy="19" r="3.2"/></>,

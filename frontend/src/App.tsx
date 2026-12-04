@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, subscribe } from "./lib/api";
+import { isOpenIncident } from "./lib/incidents";
 import type { Adaptation, Incident, PlanItem, Status } from "./lib/types";
 import { AgentDecisions } from "./components/AgentDecisions";
 import { DroneOperations, getDroneModeLabel } from "./components/DroneOperations";
@@ -97,10 +98,13 @@ export default function App() {
   const page = pages[view.page];
   useEffect(() => { document.title = `${page.title} · DroneSec`; }, [page.title]);
 
-  const openCount = incidents.filter(incident => incident.status === "open" || incident.status === "escalated").length;
+  const openCount = incidents.filter(isOpenIncident).length;
   const gunfireAlert = incidents.find(i => i.gunfire_reported_at && !i.police_contacted_at);
   const cameraAlert = incidentsAvailable && (gunfireAlert ?? incidents.find(i =>
     i.camera_id && i.type === "possible_firearm" && i.status === "open"));
+  const alertBanner = cameraAlert && <a role="alert" className="urgent-alert" href={`#/decisions?incident=${encodeURIComponent(cameraAlert.id)}`}>
+    <WorkspaceIcon name="alert" size={18}/> {cameraAlert.gunfire_reported_at ? "Operator-reported gunfire" : "Possible firearm"} · {cameraAlert.checkpoint_id}<strong>Review incident →</strong>
+  </a>;
   return <div className="workspace-shell">
     <a className="skip-link" href="#workspace-main" onClick={e => { e.preventDefault(); heading.current?.focus(); }}>Skip navigation</a>
     <aside className="workspace-sidebar">
@@ -111,7 +115,7 @@ export default function App() {
         <span className="nav-label" aria-hidden="true">Workspace</span>
         {(Object.keys(pages) as Page[]).map(key => <a key={key} href={`#/${key}`} aria-current={view.page === key ? "page" : undefined}>
           <WorkspaceIcon name={pages[key].icon} size={18}/><span>{pages[key].title}</span>
-          {key === "surveillance" && incidentsAvailable && <span className="nav-count"
+          {key === "decisions" && incidentsAvailable && <span className="nav-count"
             aria-label={`${openCount} open incidents`}>{openCount}</span>}
         </a>)}
       </nav>
@@ -139,10 +143,8 @@ export default function App() {
         </header>}
         {stopError && <p role="alert" className="status-warning">{stopError}</p>}
         {available === false && <p role="status" className="status-warning">Local backend unavailable. Reconnecting…</p>}
-        {cameraAlert && view.page !== "decisions" && <a role="alert" className="urgent-alert" href={`#/decisions?incident=${encodeURIComponent(cameraAlert.id)}`}>
-          <WorkspaceIcon name="alert" size={18}/> {cameraAlert.gunfire_reported_at ? "Operator-reported gunfire" : "Possible firearm"} · {cameraAlert.checkpoint_id}<strong>Review incident →</strong>
-        </a>}
-        {view.page === "surveillance" && <Surveillance headingRef={heading} incidents={incidents} available={incidentsAvailable}/>}
+        {view.page === "drone" && alertBanner}
+        {view.page === "surveillance" && <Surveillance headingRef={heading} incidents={incidents} available={incidentsAvailable} alert={alertBanner}/>}
         {view.page === "decisions" && <AgentDecisions incidents={incidents} available={incidentsAvailable}
           onChange={refresh} focusedId={view.incident}/>}
         {view.page === "drone" && <DroneOperations status={available ? status : null} plan={plan} adaptations={adaptations} onChange={refresh}/>}

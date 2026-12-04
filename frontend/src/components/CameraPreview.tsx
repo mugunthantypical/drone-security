@@ -172,9 +172,12 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
   const possible = appearance.hit?.possible_weapon;
   const objectLabel = toy ? "Bubble gun" : possible ? "Possible weapon" : snapshotObject ? sceneNames[snapshotObject] : undefined;
   return <>
-    <div className="relative aspect-video w-full overflow-hidden bg-black" aria-label="Camera preview">
+    <div className="watch-live-frame relative aspect-video w-full overflow-hidden bg-black" aria-label="Camera preview">
       <img className="size-full object-contain" src={`/api/cameras/${camera.id}/video.mjpg?v=${camera.stream_id}`}
            alt={`Live view from ${camera.name}`} />
+      <div className="watch-live-identity"><span className="watch-link-state" data-state="live"><i aria-hidden="true"/>Live</span>
+        <span>{camera.name}</span>
+      </div>
       {development && people.result && <>
         <PersonBoxes detections={people.result} />
         <div className="watch-detection-label">

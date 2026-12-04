@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { api } from "../lib/api";
-import type { CameraIncidentMonitorState, CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
+import { cameraConnection, cameraReference } from "../lib/cameras";
+import type { useCameraInventory } from "../lib/cameras";
+import type { CameraIncidentMonitorState, CameraSettings, CameraStatus, Incident, NearbyCamera } from "../lib/types";
 import { CameraPreview } from "./CameraPreview";
 import { ReviewStrip, useCameraReview } from "./CameraReview";
+import { CameraScreen } from "./CameraScreen";
 import { CameraSwitch } from "./CameraSwitch";
 import { CameraVoice } from "./CameraVoice";
 
@@ -23,16 +26,6 @@ function loadRoomCameras(): string[] {
   } catch { return []; }
 }
 
-export function cameraConnection(camera: CameraStatus) {
-  if (camera.state === "live") return "Live";
-  if (camera.state === "connecting") return "Connecting";
-  return "Offline";
-}
-
-export function cameraReference(camera: CameraStatus) {
-  return camera.id.slice(0, 8).toUpperCase();
-}
-
 function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
   camera?: CameraStatus;
   savedIps: string[];
@@ -47,14 +40,23 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
   const [nearby, setNearby] = useState<NearbyCamera[] | null>(null);
 
   useEffect(() => {
-    editorHeading.current?.focus();
+    const focusEditor = () => {
+      if (!document.fullscreenElement) editorHeading.current?.focus();
+    };
+    focusEditor();
+    const retryFocus = requestAnimationFrame(focusEditor);
+    document.addEventListener("fullscreenchange", focusEditor);
     let active = true;
     void api.nearbyCameras().then((results) => {
       if (active) setNearby(results);
     }).catch(() => {
       if (active) setNearby([]);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      cancelAnimationFrame(retryFocus);
+      document.removeEventListener("fullscreenchange", focusEditor);
+    };
   }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -108,30 +110,6 @@ function CameraEditor({ camera, savedIps, busy, onSave, onCancel }: {
   );
 }
 
-export function useCameraInventory() {
-  const [cameras, setCameras] = useState<CameraStatus[]>([]);
-  const [reachable, setReachable] = useState<boolean | null>(null);
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      try {
-        const current = await api.cameras();
-        if (active) { setCameras(current); setReachable(true); setCheckedAt(new Date()); }
-      } catch {
-        if (active) setReachable(false);
-      } finally {
-        if (active) timer = setTimeout(refresh, 1000);
-      }
-    };
-    void refresh();
-    return () => { active = false; clearTimeout(timer); };
-  }, []);
-
-  return { cameras, setCameras, reachable, checkedAt };
-}
-
 function OfflineCamera({ camera, checkedAt, state, detail, onEdit, editDisabled }: {
   camera?: CameraStatus;
   checkedAt: Date | null;
@@ -162,8 +140,11 @@ function OfflineCamera({ camera, checkedAt, state, detail, onEdit, editDisabled 
   </div>;
 }
 
-export function CameraPanel({ inventory, editor, openEditor, closeEditor, busy, setBusy }: {
+export function CameraPanel({ inventory, incidents, incidentsAvailable, alert, editor, openEditor, closeEditor, busy, setBusy }: {
   inventory: ReturnType<typeof useCameraInventory>;
+  incidents: Incident[];
+  incidentsAvailable: boolean | null;
+  alert?: ReactNode;
   editor: CameraEditorState;
   openEditor: (editor: Exclude<CameraEditorState, null>, opener: HTMLElement) => void;
   closeEditor: () => void;
@@ -250,20 +231,23 @@ export function CameraPanel({ inventory, editor, openEditor, closeEditor, busy, 
           })} />
       )}
       {error && <p className="watch-notice" role="alert">{error}</p>}
-      {selected && reachable && selected.state === "live" ? (
-        <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
-          checkWeapon={checkWeapon} review={review.review} onObject={review.onObject} />
-      ) : (
-        <OfflineCamera camera={selected} checkedAt={checkedAt}
-          state={reachable === null ? "Checking" : reachable === false ? "Unavailable" : selected ? cameraConnection(selected) : "No camera"}
-          editDisabled={busy || Boolean(editor)}
-          onEdit={selected && reachable && selected.state === "error"
-            ? (opener) => openEditor(selected, opener) : undefined}
-          detail={reachable === null ? "Checking for saved cameras." :
-            reachable === false ? "Camera service unavailable." :
-            selected?.message || (selected?.state === "connecting" ? "Connecting to the camera…" :
-              selected ? "Waiting for the camera to reconnect." : "Add a camera to view its stream.")} />
-      )}
+      <CameraScreen inventory={inventory} incidents={incidents} incidentsAvailable={incidentsAvailable}
+        alert={alert} editing={Boolean(editor)}>
+        {selected && reachable && selected.state === "live" ? (
+          <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
+            checkWeapon={checkWeapon} review={review.review} onObject={review.onObject} />
+        ) : (
+          <OfflineCamera camera={selected} checkedAt={checkedAt}
+            state={reachable === null ? "Checking" : reachable === false ? "Unavailable" : selected ? cameraConnection(selected) : "No camera"}
+            editDisabled={busy || Boolean(editor)}
+            onEdit={selected && reachable && selected.state === "error"
+              ? (opener) => openEditor(selected, opener) : undefined}
+            detail={reachable === null ? "Checking for saved cameras." :
+              reachable === false ? "Camera service unavailable." :
+              selected?.message || (selected?.state === "connecting" ? "Connecting to the camera…" :
+                selected ? "Waiting for the camera to reconnect." : "Add a camera to view its stream.")} />
+        )}
+      </CameraScreen>
       {selected && (
         <>
           <footer className="watch-feed-footer">

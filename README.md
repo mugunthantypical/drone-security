@@ -57,7 +57,7 @@ The four **Pan / tilt** arrows move a compatible camera one step. A local agent 
 
 ### Operations dashboard
 
-**Surveillance** shows the live feeds, camera connections and incident queue. Select an incident to open its report in **Agent decisions**. **Drone operations** shows the patrol plan, simulator or hardware mode, telemetry when available and flight controls. An offline feed shows its connection status on a black panel. The drone route schematic uses the ordered checkpoints in the current patrol plan.
+**Surveillance** gives the selected camera the full workspace width. Open **Camera status** or **Incident queue** inside the picture, or use **Full screen** to expand the viewer. Select a queued incident to open its report in **Agent decisions**, where the dashboard also shows live feed, monitoring and open incident counts. **Drone operations** shows the patrol plan, simulator or hardware mode, telemetry when available and flight controls. An offline feed shows its connection status on a black panel. The drone route schematic uses the ordered checkpoints in the current patrol plan.
 
 ### Live camera incident reports
 

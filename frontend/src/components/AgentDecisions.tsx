@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { useCameraInventory } from "../lib/cameras";
+import { isOpenIncident } from "../lib/incidents";
 import type { Incident, ResponseSettings } from "../lib/types";
 import {
   cameraLocation, IncidentCard, incidentTitle, isCameraIncident, RecordedTime, REVIEW_STATUS, SeverityTag,
@@ -27,6 +29,7 @@ interface Selection {
 }
 
 export function AgentDecisions({ incidents, available, onChange, focusedId }: AgentDecisionsProps) {
+  const { cameras, reachable } = useCameraInventory();
   const [settings, setSettings] = useState<ResponseSettings | null>(null);
   const [selection, setSelection] = useState<Selection>({ focusedId, selectedId: focusedId, filter: "all" });
   const { filter, selectedId }: Selection = selection.focusedId === focusedId ? selection :
@@ -62,14 +65,40 @@ export function AgentDecisions({ incidents, available, onChange, focusedId }: Ag
     if (available && focusedId && reportId === focusedId) document.getElementById(focusedId)?.focus();
   }, [available, focusedId, reportId]);
 
+  const live = cameras.filter((camera) => camera.state === "live").length;
+  const monitored = cameras.filter((camera) => camera.incident_monitor?.state === "monitoring").length;
+  const open = incidents.filter(isOpenIncident).length;
+  const cameraDetail = reachable === null ? "Checking camera service…" :
+    reachable ? `${cameras.length} camera${cameras.length === 1 ? "" : "s"} saved` : "Camera service unavailable";
+  const metrics = (
+    <dl className="ad-metrics" aria-label="Monitoring totals">
+      <div>
+        <dt>Live feeds</dt>
+        <dd className="ad-metric-value">{reachable ? live : "—"}{reachable && <span> / {cameras.length}</span>}</dd>
+        <dd className="ad-metric-detail">{cameraDetail}</dd>
+      </div>
+      <div>
+        <dt>Monitored</dt>
+        <dd className="ad-metric-value">{reachable ? monitored : "—"}</dd>
+        <dd className="ad-metric-detail">Local incident detection</dd>
+      </div>
+      <div>
+        <dt>Open incidents</dt>
+        <dd className="ad-metric-value">{available ? open : "—"}</dd>
+        <dd className="ad-metric-detail">Awaiting staff review</dd>
+      </div>
+    </dl>
+  );
+
   if (!available || !incidents.length) {
     const message = available === null ? "Loading incidents…" :
       available ? "No live incidents yet." : "Incident reports unavailable.";
-    return <p className="ad-surface ad-page-status" role="status">{message}</p>;
+    return <>{metrics}<p className="ad-surface ad-page-status" role="status">{message}</p></>;
   }
 
   const pending = incidents.filter((i) => i.status === "open" || i.status === "acknowledged").length;
-  return (
+  return <>
+    {metrics}
     <div className="ad-console ad-workspace">
       <section className="ad-surface ad-queue" aria-labelledby="ad-queue">
         <header className="ad-queue-head">
@@ -105,5 +134,5 @@ export function AgentDecisions({ incidents, available, onChange, focusedId }: Ag
       {selected ? <IncidentCard key={selected.id} incident={selected} onChange={onChange} responseSettings={settings} /> :
         <p className="ad-surface ad-page-status" role="status">Incident report unavailable.</p>}
     </div>
-  );
+  </>;
 }

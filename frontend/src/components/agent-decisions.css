@@ -1,3 +1,66 @@
+.ad-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 28px;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+
+.ad-metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 16px clamp(10px, 2vw, 20px) 18px;
+  overflow-wrap: anywhere;
+}
+
+.ad-metrics > div:first-child {
+  padding-left: 0;
+}
+
+.ad-metrics > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.ad-metrics dt {
+  color: var(--muted);
+  font: 400 11px / 1.4 var(--mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.ad-metric-value {
+  margin: 0;
+  color: var(--ink);
+  font: 600 clamp(28px, 3.2vw, 36px) / 1.1 var(--heading);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+
+.ad-metric-value span {
+  color: var(--muted);
+  font-size: .5em;
+  font-weight: 500;
+}
+
+.ad-metric-detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.ad-metrics > div:last-child .ad-metric-detail {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+@media (max-width: 440px) {
+  .ad-metric-detail {
+    font-size: 12px;
+  }
+}
+
 .ad-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
