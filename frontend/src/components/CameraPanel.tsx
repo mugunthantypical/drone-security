@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { cameraConnection, cameraReference } from "../lib/cameras";
 import type { useCameraInventory } from "../lib/cameras";
 import type { CameraIncidentMonitorState, CameraSettings, CameraStatus, Incident, NearbyCamera } from "../lib/types";
+import { CameraPanTilt } from "./CameraPanTilt";
 import { CameraPreview } from "./CameraPreview";
 import { ReviewStrip, useCameraReview } from "./CameraReview";
 import { CameraScreen } from "./CameraScreen";
@@ -12,6 +13,7 @@ import { CameraVoice } from "./CameraVoice";
 
 export type CameraEditorState = "new" | CameraStatus | null;
 const roomCamerasKey = "dronesec.room-access-cameras";
+const aestheticOverlayKey = "dronesec.aesthetic-overlay";
 const INCIDENT_MONITOR_STATUS: Record<CameraIncidentMonitorState, string> = {
   disabled: "Off. Enable in the backend settings.",
   waiting: "Waiting for camera frames",
@@ -157,6 +159,10 @@ export function CameraPanel({ inventory, incidents, incidentsAvailable, alert, e
   const [error, setError] = useState("");
   const [detectPeople, setDetectPeople] = useState(true);
   const [checkWeapon, setCheckWeapon] = useState(true);
+  const [developmentStream, setDevelopmentStream] = useState<string | null>(null);
+  const [aesthetic, setAesthetic] = useState(() => {
+    try { return localStorage.getItem(aestheticOverlayKey) !== "off"; } catch { return true; }
+  });
   const [reviewCameraId, setReviewCameraId] = useState<string | null>(null);
   const [pulseCameraId, setPulseCameraId] = useState<string | null>(null);
   const [roomCameras, setRoomCameras] = useState<string[]>(loadRoomCameras);
@@ -169,12 +175,24 @@ export function CameraPanel({ inventory, incidents, incidentsAvailable, alert, e
   useEffect(() => { if (editor) setError(""); }, [editor]);
 
   const selected = cameras.find((camera) => camera.id === selectedId) ?? cameras[0];
+  const liveCamera = reachable && selected?.state === "live" ? selected : undefined;
+  const cameraKey = selected ? `${selected.id}:${selected.stream_id ?? ""}` : "no-camera";
+  const liveStream = liveCamera ? cameraKey : null;
+  const development = liveStream !== null && developmentStream === liveStream;
   const monitorState = reachable ? selected?.incident_monitor?.state : undefined;
   const drill = !!selected && roomCameras.includes(selected.id) && detectPeople;
   const pulse = !!selected && selected.id === pulseCameraId;
   const reviewMode = pulse ? "pulse" : selected && selected.id === reviewCameraId ? "standard" : "off";
   const cloudReview = reviewMode !== "off";
-  const review = useCameraReview(reachable && selected?.state === "live" ? selected : undefined, reviewMode);
+  const review = useCameraReview(liveCamera, reviewMode);
+
+  useEffect(() => { setDevelopmentStream(null); }, [liveStream]);
+
+  function toggleAesthetic() {
+    const enabled = !aesthetic;
+    setAesthetic(enabled);
+    try { localStorage.setItem(aestheticOverlayKey, enabled ? "on" : "off"); } catch { /* Tab-only preference. */ }
+  }
 
   function stopSnapshots() {
     setReviewCameraId(null);
@@ -232,10 +250,21 @@ export function CameraPanel({ inventory, incidents, incidentsAvailable, alert, e
       )}
       {error && <p className="watch-notice" role="alert">{error}</p>}
       <CameraScreen inventory={inventory} incidents={incidents} incidentsAvailable={incidentsAvailable}
-        alert={alert} editing={Boolean(editor)}>
-        {selected && reachable && selected.state === "live" ? (
-          <CameraPreview key={selected.stream_id} camera={selected} detectPeople={detectPeople} drill={drill}
-            checkWeapon={checkWeapon} review={review.review} onObject={review.onObject} />
+        alert={alert} editing={Boolean(editor)} controller={<>
+          <CameraPanTilt key={liveStream ?? `offline:${cameraKey}`} id={liveCamera?.id} />
+          {liveCamera && (
+            <div className="watch-controller-options" role="group" aria-label="Preview overlays">
+              <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
+                checked={aesthetic} onChange={toggleAesthetic} />
+              <CameraSwitch label="Development overlay" description="Show person boxes, confidence and diagnostic labels."
+                checked={development} onChange={() => setDevelopmentStream(development ? null : liveStream)} />
+            </div>
+          )}
+        </>}>
+        {liveCamera ? (
+          <CameraPreview key={cameraKey} camera={liveCamera} detectPeople={detectPeople} drill={drill}
+            checkWeapon={checkWeapon} review={review.review} onObject={review.onObject}
+            aesthetic={aesthetic} development={development} />
         ) : (
           <OfflineCamera camera={selected} checkedAt={checkedAt}
             state={reachable === null ? "Checking" : reachable === false ? "Unavailable" : selected ? cameraConnection(selected) : "No camera"}

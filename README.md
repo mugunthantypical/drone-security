@@ -57,7 +57,9 @@ The four **Pan / tilt** arrows move a compatible camera one step. A local agent 
 
 ### Operations dashboard
 
-**Surveillance** gives the selected camera the full workspace width. Open **Camera status** or **Incident queue** inside the picture, or use **Full screen** to expand the viewer. Select a queued incident to open its report in **Agent decisions**, where the dashboard also shows live feed, monitoring and open incident counts. **Drone operations** shows the patrol plan, simulator or hardware mode, telemetry when available and flight controls. An offline feed shows its connection status on a black panel. The drone route schematic uses the ordered checkpoints in the current patrol plan.
+**Surveillance** places the camera controller on the left and the selected feed on the right. Use the four-way pad to pan or tilt the connected camera one step per press. The controller also holds the preview overlay switches. **Hide controller** expands the picture, and **Open controller** restores the split view. **Camera status** and **Incident queue** open inside the picture. **Full screen** expands the workspace with its current layout.
+
+An offline feed shows its connection status on a black panel. Select a queued incident to open its report in **Agent decisions**, where the dashboard shows live feed, monitoring and open incident counts. **Drone operations** shows the patrol plan, simulator or hardware mode, telemetry when available and flight controls. The drone route schematic uses the ordered checkpoints in the current patrol plan.
 
 ### Live camera incident reports
 

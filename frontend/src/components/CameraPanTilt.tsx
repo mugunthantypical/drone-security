@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { CameraDirection } from "../lib/types";
+import "./camera-pan-tilt.css";
 
-const directions: [CameraDirection, number][] = [["left", -90], ["right", 90], ["up", 0], ["down", 180]];
+const directions: CameraDirection[] = ["up", "left", "right", "down"];
 
-export function CameraPanTilt({ id }: { id: string }) {
+export function CameraPanTilt({ id }: { id?: string | null }) {
+  return <CameraDirectionPad key={id ?? ""} id={id ?? null} />;
+}
+
+function CameraDirectionPad({ id }: { id: string | null }) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -12,18 +17,20 @@ export function CameraPanTilt({ id }: { id: string }) {
   const moving = useRef(false);
 
   useEffect(() => {
+    if (!id) return;
     const controller = new AbortController();
-    setError("");
     api.cameraPosition(id, controller.signal).then(() => {
       if (!controller.signal.aborted) setReady(true);
-    }).catch(() => {
-      if (!controller.signal.aborted) setError("Pan and tilt unavailable");
+    }).catch((err) => {
+      if (!controller.signal.aborted) {
+        setError(err instanceof Error ? err.message : "Camera movement unavailable.");
+      }
     });
     return () => controller.abort();
   }, [id, attempt]);
 
   async function move(direction: CameraDirection) {
-    if (moving.current) return;
+    if (!id || !ready || moving.current) return;
     moving.current = true;
     setBusy(true);
     setError("");
@@ -37,20 +44,37 @@ export function CameraPanTilt({ id }: { id: string }) {
     }
   }
 
-  return <div className="watch-action-row">
-    <span className="watch-help">Pan / tilt</span>
-    <div role="group" aria-label="Camera direction" className="watch-direction-controls">
-      {directions.map(([direction, angle]) => <button key={direction} type="button"
-        aria-label={`Move camera ${direction}`} title={`Move camera ${direction}`}
-        className="watch-direction"
-        disabled={!ready || busy} onClick={() => void move(direction)}>
-        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6"
-             strokeLinecap="round" strokeLinejoin="round" style={{ transform: `rotate(${angle}deg)` }}>
-          <path d="M10 15V5m-5 5 5-5 5 5" />
-        </svg>
-      </button>)}
+  const canMove = Boolean(id && ready);
+  const message = !id ? "Waiting for live video." :
+    error || (!ready ? "Checking camera movement…" : busy ? "Moving camera…" : "");
+
+  return (
+    <div className="camera-ptz">
+      <span className="camera-ptz-label">Pan / tilt</span>
+      <div role="group" aria-label="Camera direction" className="camera-ptz-pad">
+        <span className="camera-ptz-center" aria-hidden="true" />
+        {directions.map(direction => (
+          <button key={direction} type="button" data-direction={direction} className="camera-ptz-direction"
+            aria-label={`Move camera ${direction}`} title={`Move camera ${direction}`}
+            disabled={!canMove} aria-disabled={busy || undefined}
+            onKeyDown={event => {
+              if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+            }}
+            onClick={() => void move(direction)}>
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"
+                 strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 15V5m-5 5 5-5 5 5" />
+            </svg>
+          </button>
+        ))}
+      </div>
+      <div role="status" className="camera-ptz-status">{message}</div>
+      {id && error && !ready && (
+        <button type="button" className="camera-ptz-retry" onClick={() => {
+          setError("");
+          setAttempt(current => current + 1);
+        }}>Retry movement</button>
+      )}
     </div>
-    {error && <span role="status" className="watch-help">{error}</span>}
-    {error && !ready && <button className="watch-control" onClick={() => setAttempt((n) => n + 1)}>Retry movement</button>}
-  </div>;
+  );
 }

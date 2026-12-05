@@ -24,8 +24,7 @@
   background: var(--track);
 }
 
-.watch-control:disabled,
-.watch-direction:disabled {
+.watch-control:disabled {
   opacity: .5;
 }
 
@@ -99,7 +98,6 @@
 
 .watch-saved-cameras,
 .watch-action-row,
-.watch-preview-controls,
 .watch-feed-footer {
   display: flex;
   flex-wrap: wrap;
@@ -148,14 +146,67 @@
 
 .watch-screen {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: clamp(144px, 24%, 260px) minmax(0, 1fr);
   background: var(--panel);
   isolation: isolate;
 }
 
-.watch-screen > :is(.watch-live-frame, .watch-no-signal, .watch-screen-overlay) {
+.watch-screen[data-controller-open="false"] { grid-template-columns: minmax(0, 1fr); }
+
+.watch-controller {
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--subtle);
+  color: var(--ink);
+}
+
+.watch-controller-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 9px 4px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.watch-controller-header h3 { margin: 0; font: 600 16px var(--heading); }
+.watch-controller-header button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 6px;
+}
+.watch-controller-header button:hover { background: var(--track); }
+.watch-controller-body { display: grid; gap: 18px; padding: 18px clamp(8px, 1.5vw, 20px); }
+.watch-controller-options {
+  display: grid;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.watch-controller-options .watch-switch {
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+  padding-inline: 0;
+  text-align: left;
+}
+
+.watch-camera-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--ink);
+  container: camera-view / inline-size;
+}
+.watch-camera-view > :is(.watch-live-frame, .watch-no-signal, .watch-screen-overlay) {
   grid-area: 1 / 1;
 }
+.watch-camera-view > :is(.watch-live-frame, .watch-no-signal) { align-self: stretch; }
+.watch-camera-view > .watch-notice { background: var(--subtle); }
 
 .watch-screen-overlay {
   position: relative;
@@ -270,12 +321,12 @@
   grid-template-rows: minmax(0, 1fr);
   background: black;
 }
-.watch-screen[data-expanded="true"] > :is(.watch-live-frame, .watch-no-signal) {
+.watch-screen[data-expanded="true"] .watch-controller { overflow-y: auto; }
+.watch-screen[data-expanded="true"] .watch-camera-view > :is(.watch-live-frame, .watch-no-signal) {
   aspect-ratio: auto;
   min-height: 0;
   height: 100%;
 }
-.watch-screen[data-expanded="true"] > .watch-preview-controls { display: none; }
 .watch-screen .camera-cues { bottom: 60px; }
 .watch-screen:has(.urgent-alert) .camera-cues { bottom: 106px; }
 
@@ -382,8 +433,7 @@
   white-space: nowrap;
 }
 
-.watch-feed-footer,
-.watch-preview-controls {
+.watch-feed-footer {
   justify-content: space-between;
   gap: .6rem;
   padding: .65rem 1rem;
@@ -510,25 +560,6 @@
   color: var(--ink);
 }
 
-.watch-direction-controls {
-  display: flex;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.watch-direction {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  color: var(--ink);
-}
-
-.watch-direction + .watch-direction {
-  border-left: 1px solid var(--line);
-}
-
-.watch-direction:not(:disabled):hover,
 .watch-switch:hover {
   background: var(--track);
 }
@@ -701,18 +732,42 @@
   background: currentColor;
 }
 
-@media (max-width: 440px) {
-  .watch-screen-dock { inset: 8px; }
-  .watch-screen-controls { gap: 4px; }
-  .watch-screen-controls button { padding-inline: 8px; gap: 4px; font-size: 12px; }
-  .watch-screen .urgent-alert { gap: 4px 8px; }
-  .watch-no-signal {
-    padding-inline: calc(var(--watch-bracket) + 14px);
+@container camera-view (max-width: 420px) {
+  .watch-overlay-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-
+  .watch-screen-dock { inset: 8px; }
+  .watch-screen-controls { gap: 3px; }
+  .watch-screen-controls button { padding-inline: 4px; gap: 2px; font-size: 12px; }
+  .watch-screen-dock > .urgent-alert { gap: 4px 6px; }
+  .watch-no-signal { padding-inline: 12px; }
   .watch-feed-top,
   .watch-feed-top .watch-link-state,
   .watch-feed-time {
     font-size: .625rem;
   }
+}
+
+@container camera-view (max-width: 270px) {
+  .watch-feed-top { flex-wrap: wrap; }
+  .watch-feed-top .watch-link-state { margin-left: 0; }
+  .watch-feed-identity { flex: 1 1 100%; }
+  .watch-feed-time span { white-space: normal; }
+  .watch-feed-message p { font-size: .8125rem; }
+  .watch-screen-drawer h3, .watch-queue a, .watch-source, .watch-empty, .watch-rail-link { padding-inline: 8px; }
+  .watch-queue a { grid-template-columns: minmax(0, 1fr) auto; }
+  .watch-queue-description { grid-column: 1 / -1; grid-row: 2; }
+  .watch-source { grid-template-columns: 1fr; }
+  .watch-detection-label { top: 40px; }
+}
+
+@media (max-width: 540px) {
+  .watch-controller-header { padding-inline: 8px 2px; }
+  .watch-controller-body { padding: 12px 7px; }
+  .watch-controller-options .watch-switch { font-size: .75rem; }
 }

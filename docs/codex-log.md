@@ -22,6 +22,7 @@ it becomes a slide.
 | 2026-12-04 | Bella | Show actual camera and drone incidents in Agent decisions | Filtered the dashboard by recorded camera source, removed canned decision text and kept historical reports available through the API | Yes |
 | 2026-12-04 | Bella | Apply the supplied DroneSec design to the live dashboard | Used the supplied logo and monochrome layouts for surveillance, incident review and the patrol route schematic | Yes |
 | 2026-12-04 | Bella | Give the camera the Surveillance workspace | Moved the live counters to Agent decisions and added camera status and incident overlays to the fullscreen viewer | Yes |
+| 2026-12-05 | Bella | Split the camera workspace into a controller and live view | Added a collapsible left-hand pan and tilt pad with preview switches beside the camera picture, including in fullscreen | Yes |
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component

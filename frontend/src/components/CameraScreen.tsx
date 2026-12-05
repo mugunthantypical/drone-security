@@ -45,17 +45,21 @@ function IncidentQueue({ open, available }: { open: Incident[]; available: boole
   </>;
 }
 
-export function CameraScreen({ inventory, incidents, incidentsAvailable, editing, alert, children }: {
+export function CameraScreen({ inventory, incidents, incidentsAvailable, editing, alert, controller, children }: {
   inventory: Inventory;
   incidents: Incident[];
   incidentsAvailable: boolean | null;
   editing: boolean;
   alert?: ReactNode;
+  controller: ReactNode;
   children: ReactNode;
 }) {
   const screen = useRef<HTMLElement>(null);
   const sizeButton = useRef<HTMLButtonElement>(null);
+  const openController = useRef<HTMLButtonElement>(null);
+  const hideController = useRef<HTMLButtonElement>(null);
   const overlayTrigger = useRef<HTMLButtonElement | null>(null);
+  const [controllerOpen, setControllerOpen] = useState(true);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [nativeFull, setNativeFull] = useState(false);
   const [windowFull, setWindowFull] = useState(false);
@@ -122,7 +126,13 @@ export function CameraScreen({ inventory, incidents, incidentsAvailable, editing
     setOverlay(current => current === next ? null : next);
   }
 
-  return <section ref={screen} className="watch-screen" aria-label="Camera screen" data-expanded={full} data-window-full={windowFull}
+  function showController(show: boolean) {
+    setControllerOpen(show);
+    requestAnimationFrame(() => (show ? hideController : openController).current?.focus({ preventScroll: true }));
+  }
+
+  return <section ref={screen} className="watch-screen" aria-label="Camera screen" data-expanded={full}
+    data-controller-open={controllerOpen} data-window-full={windowFull}
     onKeyDown={event => {
       if (event.key !== "Escape") return;
       if (overlay) {
@@ -135,31 +145,47 @@ export function CameraScreen({ inventory, incidents, incidentsAvailable, editing
         sizeButton.current?.focus();
       }
     }}>
-    {children}
-    <div className="watch-screen-overlay">
-      <div className="watch-screen-dock">
-        {alert}
-        <div role="group" aria-label="Camera screen controls" className="watch-screen-controls">
-          <button type="button" aria-controls={`${id}-status`} aria-expanded={overlay === "status"}
-            onClick={e => toggleOverlay("status", e.currentTarget)}>
-            <WorkspaceIcon name="camera" size={16}/><span>Camera status</span>
-          </button>
-          <button type="button" aria-controls={`${id}-queue`} aria-expanded={overlay === "queue"}
-            onClick={e => toggleOverlay("queue", e.currentTarget)}>
-            <WorkspaceIcon name="queue" size={16}/><span>Incident queue</span>
-            {incidentsAvailable && open.length > 0 && <span className="watch-queue-count">{open.length}</span>}
-          </button>
-          <button type="button" ref={sizeButton} className="watch-screen-size" aria-label={full ? "Exit full screen" : "Full screen"}
-            title={full ? "Exit full screen" : "Full screen"} onClick={() => void toggleSize()}>
-            <WorkspaceIcon name={full ? "collapse" : "expand"} size={18}/>
-          </button>
+    <aside className="watch-controller" id={`${id}-controller`} aria-label="Camera controller" hidden={!controllerOpen}>
+      <header className="watch-controller-header">
+        <h3>Controller</h3>
+        <button type="button" ref={hideController} aria-label="Hide controller" title="Hide controller"
+          aria-expanded={controllerOpen} aria-controls={`${id}-controller`} onClick={() => showController(false)}>
+          <WorkspaceIcon name="hidePanel" size={18}/>
+        </button>
+      </header>
+      <div className="watch-controller-body">{controller}</div>
+    </aside>
+    <div className="watch-camera-view">
+      {children}
+      <div className="watch-screen-overlay">
+        <div className="watch-screen-dock">
+          {alert}
+          <div role="group" aria-label="Camera screen controls" className="watch-screen-controls">
+            <button type="button" ref={openController} hidden={controllerOpen} aria-label="Open controller" title="Open controller"
+              aria-controls={`${id}-controller`} aria-expanded={controllerOpen} onClick={() => showController(true)}>
+              <WorkspaceIcon name="showPanel" size={16}/><span className="watch-overlay-label">Controller</span>
+            </button>
+            <button type="button" title="Camera status" aria-controls={`${id}-status`} aria-expanded={overlay === "status"}
+              onClick={e => toggleOverlay("status", e.currentTarget)}>
+              <WorkspaceIcon name="camera" size={16}/><span className="watch-overlay-label">Camera status</span>
+            </button>
+            <button type="button" title="Incident queue" aria-controls={`${id}-queue`} aria-expanded={overlay === "queue"}
+              onClick={e => toggleOverlay("queue", e.currentTarget)}>
+              <WorkspaceIcon name="queue" size={16}/><span className="watch-overlay-label">Incident queue</span>
+              {incidentsAvailable && open.length > 0 && <span className="watch-queue-count">{open.length}</span>}
+            </button>
+            <button type="button" ref={sizeButton} className="watch-screen-size" aria-label={full ? "Exit full screen" : "Full screen"}
+              title={full ? "Exit full screen" : "Full screen"} onClick={() => void toggleSize()}>
+              <WorkspaceIcon name={full ? "collapse" : "expand"} size={18}/>
+            </button>
+          </div>
+          <section className="watch-screen-drawer" id={`${id}-status`} aria-label="Camera status" hidden={overlay !== "status"}>
+            <h3>Camera status</h3><CameraStatusList {...inventory}/>
+          </section>
+          <section className="watch-screen-drawer" id={`${id}-queue`} aria-label="Incident queue" hidden={overlay !== "queue"}>
+            <h3>Incident queue</h3><IncidentQueue open={open} available={incidentsAvailable}/>
+          </section>
         </div>
-        <section className="watch-screen-drawer" id={`${id}-status`} aria-label="Camera status" hidden={overlay !== "status"}>
-          <h3>Camera status</h3><CameraStatusList {...inventory}/>
-        </section>
-        <section className="watch-screen-drawer" id={`${id}-queue`} aria-label="Incident queue" hidden={overlay !== "queue"}>
-          <h3>Incident queue</h3><IncidentQueue open={open} available={incidentsAvailable}/>
-        </section>
       </div>
     </div>
   </section>;

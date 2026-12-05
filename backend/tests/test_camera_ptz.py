@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 from xml.etree import ElementTree as ET
 
 import httpx
@@ -25,11 +25,13 @@ def test_pan_tilt_tool_is_local_and_bounded(make_rt, monkeypatch):
     with TestClient(create_app(make_rt()), base_url="http://localhost:5173", client=("127.0.0.1", 50000)) as client:
         path = "/api/cameras/desk/pan-tilt"
         assert client.get(path).json()["pan"] == 0
-        for direction in ("right", "left", "up", "down"):
+        control.move.assert_not_awaited()
+        directions = ("right", "left", "up", "down")
+        for direction in directions:
             assert client.post(path, json={"direction": direction}).is_success
         assert client.post(path, json={"direction": "track"}).status_code == 422
         assert client.post(path, json={"direction": "up"}, headers={"Origin": "https://elsewhere.invalid"}).status_code == 403
-        assert control.move.await_count == 4
+        assert control.move.await_args_list == [call(direction) for direction in directions]
         control.move.side_effect = PanTiltBusy("Moving")
         assert client.post(path, json={"direction": "up"}).status_code == 409
 

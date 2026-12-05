@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { CameraAppearance, CameraDetections, CameraSceneReview, CameraStatus, DrillBadge } from "../lib/types";
-import { CameraPanTilt } from "./CameraPanTilt";
 import { sceneNames } from "./CameraReview";
-import { CameraSwitch } from "./CameraSwitch";
 
 function badgeLabel(badge: DrillBadge) {
   const id = `Badge #${badge.marker_id}`;
@@ -147,18 +145,12 @@ function arrivalLabel(result: CameraDetections | null) {
   return result.people.length > 1 ? "Another person entered" : "Person entered";
 }
 
-export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review, onObject }: {
+export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review, onObject, aesthetic, development }: {
   camera: CameraStatus; detectPeople: boolean; drill: boolean; checkWeapon: boolean;
   review: CameraSceneReview | null; onObject: () => void;
+  aesthetic: boolean;
+  development: boolean;
 }) {
-  const [development, setDevelopment] = useState(false);
-  const [aesthetic, setAesthetic] = useState(() => {
-    try { return localStorage.getItem("dronesec.aesthetic-overlay") !== "off"; } catch { return true; }
-  });
-  function toggleAesthetic() {
-    setAesthetic(!aesthetic);
-    try { localStorage.setItem("dronesec.aesthetic-overlay", aesthetic ? "off" : "on"); } catch { /* Tab-only preference. */ }
-  }
   const people = usePeople(camera, detectPeople, drill);
   const appearance = useAppearance(camera, checkWeapon, onObject);
   const badges = drill ? people.result?.drill?.badges ?? [] : [];
@@ -191,15 +183,6 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
         <CameraCue kind="access" title={unknown ? "Unregistered badge" : undefined} detail="Check access" />
         <CameraCue kind="arrival" title={objectLabel || wrongZone || unknown ? undefined : arrivalLabel(people.result)} />
       </div>}
-    </div>
-    <div className="watch-preview-controls">
-      <CameraPanTilt id={camera.id} />
-      <div role="group" aria-label="Preview overlays" className="watch-action-row">
-        <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
-                      checked={aesthetic} onChange={toggleAesthetic}/>
-        <CameraSwitch label="Development overlay" description="Show person boxes, confidence and diagnostic labels."
-                      checked={development} onChange={() => setDevelopment((v) => !v)}/>
-      </div>
     </div>
     {(people.error || appearance.error) && <p role="status" className="watch-notice">
       {[people.error, appearance.error].filter(Boolean).join(" ")}
