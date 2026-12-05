@@ -12,6 +12,10 @@ export interface Telemetry {
 }
 
 export interface Incident {
+  camera_id?: string | null;
+  delivery?: Record<string, string>;
+  scan_before_s?: number | null;
+  scan_after_s?: number | null;
   id: string;
   mission_id: string;
   created_at: number;
@@ -37,6 +41,19 @@ export interface PlanItem {
   priority: number;
   threshold_offset: number;
   why: string;
+}
+
+export interface DoorwayStatus {
+  badge_message?: string | null;
+  armed: boolean;
+  state: string;
+  reason: string | null;
+  remaining_s: number | null;
+  prompt: string | null;
+  prompt_output: "laptop" | "camera";
+  notice: string | null;
+  incident_id: string | null;
+  message: string;
 }
 
 export interface Adaptation {
@@ -82,6 +99,7 @@ export interface CameraStatus extends Omit<CameraSettings, "password"> {
 }
 
 export interface CameraDetections {
+  badge_verdict?: "authorized" | "unauthorized" | "unknown" | null;
   stream_id: string;
   width: number;
   height: number;

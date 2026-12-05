@@ -28,6 +28,7 @@ class _RecentPeople:
     boxes: list[tuple[PersonDetection, float]] = field(default_factory=list)
     sampled_at: float = float("-inf")
     result: CameraDetections | None = None
+    jpeg: bytes | None = None
     # Index n records the last frame with at least n + 1 people.
     present_at: list[float] = field(default_factory=list)
     arrival: CameraArrival | None = None
@@ -85,6 +86,12 @@ class CameraDetector:
 
     async def detect(self, feed: CameraFeed, *, drill: bool = False, reuse_s: float = 0,
                      activity: bool = False) -> CameraDetections | None:
+        sample = await self.sample(feed, drill=drill, reuse_s=reuse_s, activity=activity)
+        return sample[0] if sample else None
+
+    async def sample(self, feed: CameraFeed, *, drill: bool, reuse_s: float = 0,
+                     activity: bool = False) -> tuple[CameraDetections, float, bytes] | None:
+        """Return detections with their exact source JPEG and monotonic capture time."""
         async with self._lock:
             stream_id, jpeg = feed.stream_id, feed.jpeg
             if feed.state != "live" or stream_id is None or jpeg is None:
@@ -93,9 +100,10 @@ class CameraDetector:
             if history is None or history.stream_id != stream_id:
                 history = self._history[feed] = _RecentPeople(stream_id)
             captured = feed.frame_time
-            if (history.result is not None and captured - history.sampled_at <= reuse_s
+            if (history.result is not None and history.jpeg is not None and captured - history.sampled_at <= reuse_s
                     and (not drill or history.result.drill is not None)):
                 result = history.result
+                jpeg = history.jpeg
                 if not drill and result.drill is not None:
                     result = CameraDetections(**result.model_dump(exclude={"drill"}, exclude_unset=True))
             else:
@@ -110,9 +118,10 @@ class CameraDetector:
                     return None
                 history.observe_count(len(result.people), captured, self.entry_rearm_s, self.entry_label_s)
                 history.result, history.sampled_at = result, captured
+                history.jpeg = jpeg
             if activity and result.people and history.arrival and captured < history.arrival_until:
-                return result.model_copy(update={"arrival": history.arrival})
-            return result
+                result = result.model_copy(update={"arrival": history.arrival})
+            return result, history.sampled_at, jpeg
 
     def _predict(self, history: _RecentPeople, jpeg: bytes, frame_time: float, drill: bool) -> CameraDetections | None:
         import cv2

@@ -19,7 +19,7 @@ class SavedCamera(BaseModel):
 
 
 CameraDirection = Literal["left", "right", "up", "down"]
-VoiceCue = Literal["entry", "bubble_gun"]
+VoiceCue = Literal["entry", "bubble_gun", "badge"]
 
 
 class CameraVoiceStatus(BaseModel):
@@ -73,6 +73,7 @@ class CameraDetections(BaseModel):
     people: list[PersonDetection]
     drill: CameraDrillResult | None = None
     arrival: CameraArrival | None = None
+    badge_verdict: Literal["authorized", "unauthorized", "unknown"] | None = None
 
 
 class CameraAppearance(BaseModel):
@@ -181,6 +182,11 @@ class Incident(BaseModel):
     summary: str | None = None     # optional LLM-written narrative
     status: str = "open"           # open | acknowledged | confirmed | dismissed
     notified: list[str] = Field(default_factory=list)
+    camera_id: str | None = None
+    encounter_id: str | None = None
+    delivery: dict[str, str] = Field(default_factory=dict)
+    scan_before_s: float | None = None
+    scan_after_s: float | None = None
 
 
 class FeedbackVerdict(str, Enum):

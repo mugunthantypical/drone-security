@@ -91,6 +91,7 @@ api:
   cors_origins: ["http://localhost:5173"]
 
 camera:
+  prefer_high_resolution: true # keep the small printed badge readable, fall back to the substream
   timeout_s: 5   # RTSP connection and frame read timeout
   decoder_threads: 1  # Avoid buffering extra frames for parallel decoding.
   retry_s: 3
@@ -110,6 +111,15 @@ camera_drill:
   visitor_id: 9
   prop_dictionary: DICT_5X5_50  # Separate from badges and checkpoint markers.
   prop_id: 0
+
+doorway:
+  checkpoint: CP-B
+  deadline_s: 2
+  prompt_output: laptop     # laptop speaker on the Windows backend host, or camera
+  printed_badge:
+    model: gpt-6.2-astra
+    timeout_s: 8
+  absence_s: 2
 
 camera_detection:
   entry_rearm_s: 2.0            # tolerate a brief missed person before announcing a new arrival

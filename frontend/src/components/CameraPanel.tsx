@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DoorwayPanel } from "./DoorwayPanel";
 import type { FormEvent } from "react";
 import { api } from "../lib/api";
 import type { CameraSettings, CameraStatus, NearbyCamera } from "../lib/types";
@@ -209,6 +210,7 @@ export function CameraPanel() {
               {reachable && selected.state === "offline" && <p className="text-slate-400">Reconnecting automatically</p>}
             </div>
           )}
+          <DoorwayPanel key={selected.id} id={selected.id} />
           <details className="border-t border-slate-800">
             <summary className="cursor-pointer px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-100">
               Camera settings

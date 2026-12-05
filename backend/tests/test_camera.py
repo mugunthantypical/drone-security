@@ -50,13 +50,16 @@ def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
             self.released = True
 
     capture = Capture()
+    main_stream = Capture()
+    main_stream.isOpened = lambda: False
 
     def open_camera(url, backend, options):
-        assert url == "rtsp://Camera:example%40password@192.168.1.50:554/stream2"
+        stream_url = "rtsp://Camera:example%40password@192.168.1.50:554/"
+        assert url in (stream_url + "stream1", stream_url + "stream2")
         assert backend == cv2.CAP_FFMPEG
         assert options == [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000,
                            cv2.CAP_PROP_N_THREADS, 1]
-        return capture
+        return main_stream if url.endswith("/stream1") else capture
 
     def encode_frame(extension, frame):
         assert extension == ".jpg"
@@ -94,6 +97,7 @@ def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
         assert config["password"] not in response.text
         assert password_vault[camera_id] == config["password"]
         live = wait_for_camera(client, camera_id, "live")
+        assert main_stream.released
         assert client.get(f"/api/cameras/{camera_id}/detections").json() == {
             "stream_id": live["stream_id"], "width": 640, "height": 360,
             "people": [{"box": [25, 45, 90, 180], "confidence": 0.92}],

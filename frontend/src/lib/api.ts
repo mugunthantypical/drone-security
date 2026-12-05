@@ -1,5 +1,7 @@
 import type { Adaptation, BusEvent, CameraAppearance, CameraDetections, CameraDirection, CameraPosition, CameraSceneReview, CameraSettings, CameraStatus, CameraVoiceStatus, Incident, NearbyCamera, PlanItem, Status, VoiceCue } from "./types";
 
+import type { DoorwayStatus } from "./types";
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
   if (!r.ok) {
@@ -13,6 +15,8 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  doorway: (id: string, method = "GET") =>
+    req<DoorwayStatus>(`/api/cameras/${id}/doorway`, { method, cache: "no-store" }),
   cameras: () => req<CameraStatus[]>("/api/cameras"),
   cameraDetections: (id: string, signal: AbortSignal, drill = false) =>
     req<CameraDetections | null>(`/api/cameras/${id}/detections?activity=true${drill ? "&drill=true" : ""}`, { cache: "no-store", signal }),

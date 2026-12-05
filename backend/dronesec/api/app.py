@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..config import resolve_path
+from ..doorway import Doorway
 from ..models import Feedback, FeedbackVerdict
 from ..runtime import Runtime, build
 from ..vision.bubble_reference import BubbleReference
@@ -52,6 +53,7 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
                                            cfg["confidence"], cfg["sample_s"], reference)
     scene_review = (SceneReviewer(camera_detector, appearance, **rt.settings["scene_review"])
                     if rt.settings.get("scene_review") else None)
+    doorway = Doorway(rt, cameras, camera_detector)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -59,6 +61,7 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
             await cameras.start()
             yield
         finally:
+            await doorway.close()
             if scene_review:
                 await scene_review.close()
             if appearance:
@@ -69,7 +72,7 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=rt.settings["api"]["cors_origins"],
                        allow_methods=["*"], allow_headers=["*"])
     app.state.rt = rt
-    app.include_router(camera_router(cameras, camera_detector, drill, appearance, scene_review))
+    app.include_router(camera_router(cameras, camera_detector, drill, appearance, scene_review, doorway))
 
     @app.get("/api/status")
     async def status():
@@ -131,11 +134,24 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
 
     @app.post("/api/incidents/{incident_id}/feedback")
     async def feedback(incident_id: str, req: FeedbackRequest):
+        inc = rt.store.incident(incident_id)
+
+        def scan_seconds():
+            return next((p.scan_s for p in rt.agent.planner.plan(rt.mission())
+                         if p.cp.id == inc.checkpoint_id), None)
+
+        before = scan_seconds() if inc and inc.camera_id else None
         try:
             changes = rt.adapter.apply(Feedback(incident_id=incident_id, **req.model_dump()))
         except KeyError:
             raise HTTPException(404, "unknown incident")
-        rt.agent.acknowledge(incident_id)
+        if inc and inc.camera_id:
+            if before is not None and inc.status not in ("confirmed", "dismissed"):
+                decided = rt.store.incident(incident_id)
+                decided.scan_before_s, decided.scan_after_s = before, scan_seconds()
+                rt.store.save_incident(decided)
+        else:
+            rt.agent.acknowledge(incident_id)
         for c in changes:
             await rt.bus.publish("adaptation", c.model_dump())
         return {"adaptations": changes}
@@ -146,7 +162,7 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
 
     @app.get("/api/evidence/{name}")
     async def evidence(name: str):
-        base = resolve_path(rt.settings["storage"]["evidence_dir"]).resolve()
+        base = rt.agent.incidents.evidence_dir.resolve()
         path = (base / name).resolve()
         if base not in path.parents or not path.exists():
             raise HTTPException(404)

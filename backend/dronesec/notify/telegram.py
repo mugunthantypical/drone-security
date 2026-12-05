@@ -24,22 +24,26 @@ class TelegramNotifier(Notifier):
         self.base = f"https://api.telegram.org/bot{token}"
 
     @classmethod
-    def from_env(cls) -> TelegramNotifier | None:
-        token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    def from_env(cls, chat_variable: str = "TELEGRAM_CHAT_ID") -> TelegramNotifier | None:
+        token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get(chat_variable)
         if not token or not chat:
-            log.info("Telegram disabled: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set")
+            log.info("Telegram disabled: token or %s not set", chat_variable)
             return None
         return cls(token, chat, os.environ.get("DASHBOARD_URL"))
 
     async def send(self, inc: Incident, evidence: Path | None) -> bool:
-        import httpx
         text = format_message(inc)
         if self.dashboard_url:
             text += f"\nReview: {self.dashboard_url}/incidents/{inc.id}"
+        return await self.send_message(text, evidence)
+
+    async def send_message(self, text: str, evidence: Path | None = None) -> bool:
+        import httpx
         async with httpx.AsyncClient(timeout=10) as client:
             if evidence and evidence.suffix == ".jpg" and evidence.exists():
-                r = await client.post(f"{self.base}/sendPhoto", data={"chat_id": self.chat_id, "caption": text[:1024]},
-                                      files={"photo": evidence.open("rb")})
+                with evidence.open("rb") as photo:
+                    r = await client.post(f"{self.base}/sendPhoto", data={"chat_id": self.chat_id, "caption": text[:1024]},
+                                          files={"photo": photo})
             else:
                 r = await client.post(f"{self.base}/sendMessage", json={"chat_id": self.chat_id, "text": text})
         if r.status_code != 200:

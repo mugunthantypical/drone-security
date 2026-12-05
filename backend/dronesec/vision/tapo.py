@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ipaddress import IPv4Address, IPv4Network
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
@@ -26,30 +26,37 @@ class TapoCameraLogin(BaseModel):
 class TapoCameraAccount(TapoCameraLogin):
     password: SecretStr = Field(min_length=1, max_length=32)
 
-    def stream_url(self) -> str:
+    def stream_url(self, stream: Literal["stream1", "stream2"] = "stream2") -> str:
         user = quote(self.username, safe="")
         password = quote(self.password.get_secret_value(), safe="")
-        return f"rtsp://{user}:{password}@{self.ip}:554/stream2"
+        return f"rtsp://{user}:{password}@{self.ip}:554/{stream}"
 
 
 class TapoCameraSource:
     """Read JPEG frames from any Tapo with the local RTSP substream enabled."""
 
-    def __init__(self, account: TapoCameraAccount, timeout_s: float = 5, decoder_threads: int = 1) -> None:
+    def __init__(self, account: TapoCameraAccount, timeout_s: float = 5, decoder_threads: int = 1,
+                 prefer_high_resolution: bool = False) -> None:
         self._account = account
         self._timeout_ms = int(timeout_s * 1000)
         self._decoder_threads = decoder_threads
         self._capture: Any = None
+        self._prefer_high_resolution = prefer_high_resolution
 
     def open(self) -> bool:
         import cv2
 
-        self._capture = cv2.VideoCapture(self._account.stream_url(), cv2.CAP_FFMPEG, [
-            cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, self._timeout_ms,
-            cv2.CAP_PROP_READ_TIMEOUT_MSEC, self._timeout_ms,
-            cv2.CAP_PROP_N_THREADS, self._decoder_threads,
-        ])
-        return self._capture.isOpened()
+        streams = ("stream1", "stream2") if self._prefer_high_resolution else ("stream2",)
+        for stream in streams:
+            self._capture = cv2.VideoCapture(self._account.stream_url(stream), cv2.CAP_FFMPEG, [
+                cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, self._timeout_ms,
+                cv2.CAP_PROP_READ_TIMEOUT_MSEC, self._timeout_ms,
+                cv2.CAP_PROP_N_THREADS, self._decoder_threads,
+            ])
+            if self._capture.isOpened():
+                return True
+            self.close()
+        return False
 
     def read_jpeg(self) -> bytes | None:
         import cv2

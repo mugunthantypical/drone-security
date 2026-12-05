@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from ..storage.camera_secrets import CameraSecretsUnavailable
+from ..doorway import Doorway
 from ..models import CameraAppearance, CameraDetections, CameraMove, CameraPosition, CameraSceneReview, CameraVoiceStatus, VoiceCue
 from ..notify.camera_voice import CLIP_DIR, SpeakerBusy, SpeakerUnavailable
 from ..vision.camera_appearance import CameraAppearanceCheck
@@ -34,12 +35,39 @@ def require_local_dashboard(request: Request) -> None:
 
 
 def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill: CameraDrill | None,
-                  appearance: CameraAppearanceCheck | None, scene_review: SceneReviewer | None) -> APIRouter:
+                  appearance: CameraAppearanceCheck | None, scene_review: SceneReviewer | None,
+                  doorway: Doorway) -> APIRouter:
     router = APIRouter(prefix="/api/cameras", dependencies=[Depends(require_local_dashboard)])
 
     @router.get("")
     async def cameras():
         return manager.list()
+
+    @router.get("/{camera_id}/doorway")
+    async def doorway_status(camera_id: str):
+        if camera_id not in manager.feeds:
+            raise HTTPException(404, "Unknown camera.")
+        return doorway.status(camera_id)
+
+    @router.put("/{camera_id}/doorway")
+    async def arm_doorway(camera_id: str):
+        async with doorway.lock:
+            if camera_id not in manager.feeds:
+                raise HTTPException(404, "Unknown camera.")
+            if not camera_drill or not doorway.settings:
+                raise HTTPException(503, "Configure the doorway and camera drill first.")
+            try:
+                doorway.arm(camera_id)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            return doorway.status(camera_id)
+
+    @router.delete("/{camera_id}/doorway")
+    async def disarm_doorway(camera_id: str):
+        async with doorway.lock:
+            if doorway.camera_id == camera_id:
+                await doorway.stop()
+            return doorway.status(camera_id)
 
     @router.get("/voice/clips/{cue}", response_class=FileResponse)
     async def voice_clip(cue: VoiceCue):
@@ -186,6 +214,16 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
             raise HTTPException(404, "Unknown camera.")
         if drill and camera_drill is None:
             raise HTTPException(503, "Configure room access in settings.yaml.")
+        if doorway.camera_id == camera_id:
+            result = doorway.latest
+            if result is None or feed.state != "live" or result.stream_id != feed.stream_id:
+                return None
+            exclude = set()
+            if not drill:
+                exclude.add("drill")
+            if not activity:
+                exclude.add("arrival")
+            return CameraDetections(**result.model_dump(exclude=exclude, exclude_unset=True))
         try:
             return await detector.detect(feed, drill=drill, activity=activity)
         except ImportError:

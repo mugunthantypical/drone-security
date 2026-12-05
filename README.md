@@ -100,6 +100,16 @@ In **Camera settings**, enable **YOLO** and **Room access** for the camera point
 
 Staff badge **8** is cleared for this room. Visitor badge **9** has lobby clearance only. A missing badge or one that could belong to either of two people leaves access **unverified**. The normal view shows **No room clearance** for a wrong-zone badge and **Unregistered badge** for an unknown badge. Cleared, missing and ambiguous badges produce no access alert. **Development overlay** also shows the separate printed prop tag. [Doorway camera walkthrough](docs/demo-script.md#fixed-camera-doorway-check)
 
+### Run the camera-first doorway demo
+
+Set `DOORWAY_TELEGRAM_CHAT_ID` to the team's test chat and `TELEGRAM_BOT_TOKEN` to its bot token before starting the backend. Leaving the test chat blank disables doorway Telegram messages. Select **Arm doorway** below the server-room preview. The spoken prompt uses the Windows laptop's default audio output. To use the Tapo speaker, set `doorway.prompt_output` to `camera` and link it under **Camera settings**. The backend continues observing when the panel closes or another tab opens.
+
+Rehearse with one actor at a time. A local image match checks the printed BRUZ DIGITAL Team 38 badge against two reference photos. Arming the doorway also enables OpenAI review for views that lack a clear local match. Configure `OPENAI_API_KEY` and optionally `OPENAI_API_KEY_FALLBACK` in the ignored local `.env` before starting the backend. The development overlay displays Unknown person until a clear result, Authorized person for the matching badge, or Unauthorized person when the snapshot clearly shows no matching badge.
+
+The encounter starts a two-second countdown. Hold the Team 38 badge square to the camera. If the person is still present at expiry and the check found no matching badge, the laptop plays one siren and the dashboard records the timeout. If a snapshot is still being checked, the system waits for the result. Show the designated printed prop during verification to raise the staged alert immediately. Let the doorway stay empty for two seconds between actors.
+
+Open the incident to see its evidence and delivery results. **Confirm** records the change in the next patrol's CP-B scan time. During a camera outage the panel waits for fresh frames. **Disarm doorway** ends observation. The backend starts disarmed after a restart.
+
 ### Taking the cameras out
 
 The laptop and cameras need to reach each other on a local network. They can use different Wi-Fi bands on the same LAN. A phone hotspot works if both the laptop and cameras join it and it allows devices to talk to each other. The TC41 needs 2.4 GHz. Switch the camera's network in the Tapo app if **Network Connection → Switch Wi-Fi** is available on its firmware. After moving, edit the saved IP if it changed. [Tapo Wi-Fi switching guide](https://tapo.com/en/faqs/how-to-switch-wi-fi-for-tapo-camera-in-the-tapo-app) · [TC41 specifications](https://static.tp-link.com/upload/product-overview/2024/202405/20240522/TC41%201.0_Datasheet.pdf#page=5)

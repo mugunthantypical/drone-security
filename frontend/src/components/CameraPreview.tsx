@@ -1,32 +1,24 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { CameraAppearance, CameraDetections, CameraSceneReview, CameraStatus, DrillBadge } from "../lib/types";
+import type { CameraAppearance, CameraDetections, CameraSceneReview, CameraStatus } from "../lib/types";
 import { CameraPanTilt } from "./CameraPanTilt";
 import { sceneNames } from "./CameraReview";
 import { CameraSwitch } from "./CameraSwitch";
 
-function badgeLabel(badge: DrillBadge) {
-  const id = `Badge #${badge.marker_id}`;
-  switch (badge.reason) {
-    case "allowed": return { text: `${id} · cleared`, color: "#34d399" };
-    case "wrong_zone": return { text: `${id} · no clearance`, color: "#fbbf24" };
-    case "unknown": return { text: `${id} · unregistered`, color: "#fbbf24" };
-    case "ambiguous": return { text: "Unverified · badge unclear", color: "#cbd5e1" };
-    case "missing": return { text: "Unverified · no badge", color: "#cbd5e1" };
-  }
-}
+const personLabels = {
+  authorized: { text: "Authorized person", color: "#34d399" },
+  unauthorized: { text: "Unauthorized person", color: "#f87171" },
+  unknown: { text: "Unknown person", color: "#cbd5e1" },
+};
 
 function PersonBoxes({ detections }: { detections: CameraDetections }) {
   const { width, height, people } = detections;
   const fontSize = Math.max(14, width / 40);
   const labelHeight = fontSize * 1.45;
-  const badges = new Map(detections.drill?.badges.map((badge) => [badge.person_index, badge]));
+  const { text, color } = personLabels[people.length === 1 ? detections.badge_verdict ?? "unknown" : "unknown"];
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" viewBox={`0 0 ${width} ${height}`}>
-      {people.map(({ box: [left, top, right, bottom], confidence }, index) => {
-        const badge = badges.get(index);
-        const { text: name, color } = badge ? badgeLabel(badge) : { text: "Person", color: "#34d399" };
-        const text = `${name} ${Math.round(confidence * 100)}%`;
+      {people.map(({ box: [left, top, right, bottom] }, index) => {
         const labelWidth = Math.min(width, fontSize * (0.65 * text.length + 0.65));
         const labelX = Math.min(left, width - labelWidth);
         const labelY = Math.max(0, top - labelHeight);
@@ -194,7 +186,7 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
       <div role="group" aria-label="Preview overlays" className="flex flex-wrap items-center gap-x-3">
         <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
                       checked={aesthetic} onChange={toggleAesthetic}/>
-        <CameraSwitch label="Development overlay" description="Show person boxes, confidence and diagnostic labels."
+        <CameraSwitch label="Development overlay" description="Show person boxes and badge verification status."
                       checked={development} onChange={() => setDevelopment((v) => !v)}/>
       </div>
     </div>

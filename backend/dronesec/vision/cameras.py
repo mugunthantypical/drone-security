@@ -25,10 +25,11 @@ class CameraManager:
     def __init__(self, store: Store, timeout_s: float = 5, decoder_threads: int = 1,
                  retry_s: float = 3, max_retry_s: float = 30, discovery_s: float = 2,
                  pan_tilt: dict | None = None, voice_window_s: float = 60,
-                 speaker_timeout_s: float = 20) -> None:
+                 speaker_timeout_s: float = 20, prefer_high_resolution: bool = False) -> None:
         self.store = store
         self.discovery_s = discovery_s
-        self._source_options = {"timeout_s": timeout_s, "decoder_threads": decoder_threads}
+        self._source_options = {"timeout_s": timeout_s, "decoder_threads": decoder_threads,
+                                "prefer_high_resolution": prefer_high_resolution}
         self._feed_options = {"retry_s": retry_s, "max_retry_s": max_retry_s}
         self._saved: dict[str, SavedCamera] = {}
         self.feeds: dict[str, CameraFeed] = {}

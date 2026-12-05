@@ -13,9 +13,9 @@ log = logging.getLogger("dronesec.notify")
 
 def format_message(inc: Incident) -> str:
     icon = {"incident": "🚨", "warning": "⚠️"}.get(inc.severity.value, "ℹ️")
+    source = f"Camera: {inc.camera_id}" if inc.camera_id else f"Risk: {inc.score:.0f}/100"
     lines = [f"{icon} {inc.severity.value.upper()}: {inc.type.replace('_', ' ')}",
-             f"Where: {inc.checkpoint_id} ({inc.zone})",
-             f"Risk: {inc.score:.0f}/100",
+             f"Where: {inc.checkpoint_id} ({inc.zone})", source,
              f"Why: {inc.explanation}",
              f"Action: {inc.recommended_action}",
              f"ID: {inc.id}"]
