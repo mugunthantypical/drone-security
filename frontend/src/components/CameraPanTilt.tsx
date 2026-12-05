@@ -4,7 +4,7 @@ import type { CameraDirection } from "../lib/types";
 
 const directions: [CameraDirection, number][] = [["left", -90], ["right", 90], ["up", 0], ["down", 180]];
 
-export function CameraPanTilt({ id }: { id: string }) {
+export function CameraPanTilt({ id, onMoved }: { id: string; onMoved?: () => void }) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,6 +29,7 @@ export function CameraPanTilt({ id }: { id: string }) {
     setError("");
     try {
       await api.moveCamera(id, direction);
+      onMoved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Camera movement failed.");
     } finally {

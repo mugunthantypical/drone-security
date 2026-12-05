@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { CameraAppearance, CameraDetections, CameraSceneReview, CameraStatus } from "../lib/types";
 import { CameraPanTilt } from "./CameraPanTilt";
+import { CameraObstruction, useCameraObstruction } from "./CameraObstruction";
 import { sceneNames } from "./CameraReview";
 import { CameraSwitch } from "./CameraSwitch";
 
@@ -152,6 +153,7 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
     try { localStorage.setItem("dronesec.aesthetic-overlay", aesthetic ? "off" : "on"); } catch { /* Tab-only preference. */ }
   }
   const people = usePeople(camera, detectPeople, drill);
+  const obstruction = useCameraObstruction(camera.id, people.result);
   const appearance = useAppearance(camera, checkWeapon, onObject);
   const badges = drill ? people.result?.drill?.badges ?? [] : [];
   const wrongZone = badges.some((b) => b.reason === "wrong_zone");
@@ -173,6 +175,8 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
           YOLO · {count} {count === 1 ? "person" : "people"}{people.result.drill?.prop_visible && " · Prop tag visible"}
         </div>
       </>}
+      <CameraObstruction obstruction={obstruction} width={people.result?.width ?? 1280}
+                         height={people.result?.height ?? 720} />
       {aesthetic && <div aria-live="polite" aria-atomic="true" className="camera-cues">
         <CameraCue kind={toy || (!possible && snapshotObject === "bubble_gun") ? "toy" : "object"}
                    title={objectLabel} detail={toy ? "Photo match" : possible ? "Review" : "Recent snapshot"} />
@@ -182,12 +186,18 @@ export function CameraPreview({ camera, detectPeople, drill, checkWeapon, review
       </div>}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5">
-      <CameraPanTilt id={camera.id} />
+      <CameraPanTilt id={camera.id} onMoved={obstruction.clear} />
       <div role="group" aria-label="Preview overlays" className="flex flex-wrap items-center gap-x-3">
         <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
                       checked={aesthetic} onChange={toggleAesthetic}/>
         <CameraSwitch label="Development overlay" description="Show person boxes and badge verification status."
                       checked={development} onChange={() => setDevelopment((v) => !v)}/>
+        <button type="button" className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-200"
+                aria-pressed={obstruction.editing} onClick={obstruction.toggleEditing}>
+          {obstruction.editing ? "Cancel area setup" : obstruction.zone ? "Edit obstructed area" : "Set obstructed area"}
+        </button>
+        {obstruction.zone && !obstruction.editing &&
+          <button type="button" className="px-2 py-1 text-xs text-slate-400" onClick={obstruction.clear}>Clear area</button>}
       </div>
     </div>
     {(people.error || appearance.error) && <p role="status" className="px-4 pb-2 text-xs text-amber-300">
