@@ -57,7 +57,11 @@ The four **Pan / tilt** arrows move a compatible camera one step. A local agent 
 
 ### Operations dashboard
 
-**Surveillance** places the camera controller on the left and the selected feed on the right. Use the four-way pad to pan or tilt the connected camera one step per press. The controller also holds the preview overlay switches. **Hide controller** expands the picture, and **Open controller** restores the split view. **Camera status** and **Incident queue** open inside the picture. **Full screen** expands the workspace with its current layout.
+**Surveillance** places the controller on the left and the selected feed on the right. With **Camera position** selected, the pad reads the live camera's pan and tilt once per second by default. The arrows highlight changes between readings, including moves made in the camera's own app. A dash means the dashboard has no fresh position. Press an arrow to move the camera one step.
+
+To see a physical controller, connect it to the computer, select **Physical remote**, then choose **Read controller** and move a stick or press a button. Choose the left or right stick on a standard gamepad. For a remote with unassigned axes, open **Raw axis values**, move one stick at a time, then assign the horizontal and vertical axes. The indicator displays input from controllers the browser can read. Confirming aircraft motion requires telemetry from the aircraft. [Browser Gamepad API](https://www.w3.org/TR/gamepad/)
+
+The controller also holds the preview overlay switches. **Hide controller** expands the picture, and **Open controller** restores the split view. **Camera status** and **Incident queue** open inside the picture. **Full screen** expands the workspace with its current layout.
 
 An offline feed shows its connection status on a black panel. Select a queued incident to open its report in **Agent decisions**, where the dashboard shows live feed, monitoring and open incident counts. **Drone operations** shows the patrol plan, simulator or hardware mode, telemetry when available and flight controls. The drone route schematic uses the ordered checkpoints in the current patrol plan.
 

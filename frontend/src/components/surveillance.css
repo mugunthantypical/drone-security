@@ -170,7 +170,8 @@
 
 .watch-controller-header {
   align-self: start;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
@@ -186,9 +187,28 @@
   border-radius: 6px;
 }
 .watch-controller-header button:hover { background: var(--track); }
-.watch-controller > .camera-ptz {
+.watch-controller-input {
   grid-row: 2;
   padding: 24px var(--controller-inset) 0;
+}
+.watch-controller-source {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 3px;
+  margin: 0 4px 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.watch-controller-source select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background-color: var(--panel);
+  color: var(--ink);
+  font: 500 13px var(--body);
 }
 .watch-controller-options {
   grid-row: 3;

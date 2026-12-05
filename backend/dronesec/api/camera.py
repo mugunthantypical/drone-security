@@ -160,7 +160,8 @@ def camera_router(manager: CameraManager, detector: CameraDetector, camera_drill
         return manager.controls[camera_id]
 
     @router.get("/{camera_id}/pan-tilt", operation_id="get_camera_position")
-    async def camera_position(camera_id: str) -> CameraPosition:
+    async def camera_position(camera_id: str, response: Response) -> CameraPosition:
+        response.headers["Cache-Control"] = "no-store"
         try:
             return await pan_tilt(camera_id).position()
         except PanTiltUnavailable as exc:

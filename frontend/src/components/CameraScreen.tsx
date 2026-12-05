@@ -4,6 +4,7 @@ import { cameraConnection, cameraReference } from "../lib/cameras";
 import { isOpenIncident } from "../lib/incidents";
 import type { CameraStatus, Incident } from "../lib/types";
 import { incidentTitle } from "./IncidentCard";
+import { RemoteStick } from "./RemoteStick";
 import { WorkspaceIcon } from "./WorkspaceIcon";
 
 type Overlay = "status" | "queue";
@@ -45,13 +46,14 @@ function IncidentQueue({ open, available }: { open: Incident[]; available: boole
   </>;
 }
 
-export function CameraScreen({ inventory, incidents, incidentsAvailable, editing, alert, controller, children }: {
+export function CameraScreen({ inventory, incidents, incidentsAvailable, editing, alert, controller, previewOptions, children }: {
   inventory: Inventory;
   incidents: Incident[];
   incidentsAvailable: boolean | null;
   editing: boolean;
   alert?: ReactNode;
   controller: ReactNode;
+  previewOptions: ReactNode;
   children: ReactNode;
 }) {
   const screen = useRef<HTMLElement>(null);
@@ -60,6 +62,7 @@ export function CameraScreen({ inventory, incidents, incidentsAvailable, editing
   const hideController = useRef<HTMLButtonElement>(null);
   const overlayTrigger = useRef<HTMLButtonElement | null>(null);
   const [controllerOpen, setControllerOpen] = useState(true);
+  const [source, setSource] = useState<"camera" | "remote">("camera");
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [nativeFull, setNativeFull] = useState(false);
   const [windowFull, setWindowFull] = useState(false);
@@ -152,8 +155,19 @@ export function CameraScreen({ inventory, incidents, incidentsAvailable, editing
           aria-expanded={controllerOpen} aria-controls={`${id}-controller`} onClick={() => showController(false)}>
           <WorkspaceIcon name="hidePanel" size={18}/>
         </button>
+        <label className="watch-controller-source">
+          Source
+          <select aria-label="Controller source" value={source}
+            onChange={event => setSource(event.target.value === "remote" ? "remote" : "camera")}>
+            <option value="camera">Camera position</option>
+            <option value="remote">Physical remote</option>
+          </select>
+        </label>
       </header>
-      {controller}
+      <div className="watch-controller-input">
+        {source === "remote" ? <RemoteStick visible={controllerOpen}/> : controllerOpen && controller}
+      </div>
+      {previewOptions}
     </aside>
     <div className="watch-camera-view">
       {children}

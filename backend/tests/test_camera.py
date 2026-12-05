@@ -85,7 +85,9 @@ def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
     monkeypatch.setitem(sys.modules, "cv2", cv2)
     monkeypatch.setattr(camera.CameraFeed, "mjpeg", two_frames)
     monkeypatch.setattr(CameraDetector, "_predict", predict)
-    with TestClient(create_app(make_rt()), base_url="http://localhost:5173", client=("127.0.0.1", 50000)) as client:
+    rt = make_rt()
+    rt.settings["camera"]["position_poll_interval_ms"] = 1800
+    with TestClient(create_app(rt), base_url="http://localhost:5173", client=("127.0.0.1", 50000)) as client:
         assert client.get("/api/cameras/missing/video.mjpg").status_code == 404
         config = {"name": "Entrance", "ip": "192.168.1.50", "username": "Camera", "password": "example@password"}
         response = client.post("/api/cameras", json=config, headers={"Origin": "http://localhost:5173"})
@@ -94,6 +96,7 @@ def test_camera_stream_and_remove(make_rt, monkeypatch, password_vault):
         assert config["password"] not in response.text
         assert password_vault[camera_id] == config["password"]
         live = wait_for_camera(client, camera_id, "live")
+        assert response.json()["position_poll_interval_ms"] == live["position_poll_interval_ms"] == 1800
         assert client.get(f"/api/cameras/{camera_id}/detections").json() == {
             "stream_id": live["stream_id"], "width": 640, "height": 360,
             "people": [{"box": [25, 45, 90, 180], "confidence": 0.92}],

@@ -110,6 +110,7 @@ export interface CameraSettings extends NearbyCamera {
 export type CameraIncidentMonitorState = "disabled" | "waiting" | "monitoring" | "unavailable";
 
 export interface CameraStatus extends Omit<CameraSettings, "password"> {
+  position_poll_interval_ms?: number;
   id: string;
   state: "disconnected" | "connecting" | "live" | "offline" | "error";
   message: string;

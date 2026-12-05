@@ -1,0 +1,142 @@
+.remote-stick {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.remote-stick h4,
+.remote-stick-status,
+.remote-stick-values,
+.remote-stick-raw {
+  margin: 0;
+}
+
+.remote-stick h4 {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.remote-stick-action,
+.remote-stick select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.remote-stick-action {
+  min-height: 40px;
+  font-weight: 600;
+}
+
+.remote-stick-action:hover {
+  background: var(--track);
+}
+
+.remote-stick :is(button, select, input, summary):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.remote-stick-status {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.remote-stick-field,
+.remote-stick-map-row {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.remote-stick-plot {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 132px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--track);
+}
+
+.remote-stick-plot::before,
+.remote-stick-plot::after {
+  position: absolute;
+  background: var(--line);
+  content: "";
+}
+.remote-stick-plot::before { inset: 50% 0 auto; height: 1px; }
+.remote-stick-plot::after { inset: 0 auto 0 50%; width: 1px; }
+
+.remote-stick-marker {
+  position: absolute;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.remote-stick-values,
+.remote-stick-raw {
+  display: grid;
+  gap: 3px 7px;
+}
+
+.remote-stick-values div,
+.remote-stick-raw div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1px 5px;
+}
+
+.remote-stick-values dt,
+.remote-stick-raw dt {
+  color: var(--muted);
+}
+
+.remote-stick-values dd,
+.remote-stick-raw dd {
+  margin: 0;
+  font-family: var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-stick-mapping {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.remote-stick-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--muted);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.remote-stick-check input {
+  flex: none;
+  accent-color: var(--ink);
+}
+
+.remote-stick-raw {
+  padding-top: 4px;
+}

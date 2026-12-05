@@ -25,9 +25,12 @@ class CameraManager:
     def __init__(self, store: Store, timeout_s: float = 5, decoder_threads: int = 1,
                  retry_s: float = 3, max_retry_s: float = 30, discovery_s: float = 2,
                  pan_tilt: dict | None = None, voice_window_s: float = 60,
-                 speaker_timeout_s: float = 20) -> None:
+                 speaker_timeout_s: float = 20, position_poll_interval_ms: int = 1000) -> None:
+        if not isinstance(position_poll_interval_ms, int) or not 250 <= position_poll_interval_ms <= 2_147_483_647:
+            raise ValueError("Camera position poll interval must be a whole number from 250 to 2147483647 ms.")
         self.store = store
         self.discovery_s = discovery_s
+        self.position_poll_interval_ms = position_poll_interval_ms
         self._source_options = {"timeout_s": timeout_s, "decoder_threads": decoder_threads}
         self._feed_options = {"retry_s": retry_s, "max_retry_s": max_retry_s}
         self._saved: dict[str, SavedCamera] = {}
@@ -56,7 +59,8 @@ class CameraManager:
                 if (feed := self.feeds.get(camera.id)) is not None]
 
     def status(self, camera_id: str) -> dict:
-        return {**self._saved[camera_id].model_dump(), **self.feeds[camera_id].status()}
+        return {**self._saved[camera_id].model_dump(), **self.feeds[camera_id].status(),
+                "position_poll_interval_ms": self.position_poll_interval_ms}
 
     async def save(self, settings: CameraSettings, camera_id: str | None = None) -> dict:
         async with self._lock:

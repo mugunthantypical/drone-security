@@ -48,6 +48,7 @@ class TapoPanTilt:
         self._service = ""
         self._token = ""
         self._lock = asyncio.Lock()
+        self._move_lock = asyncio.Lock()
         self._last_move = float("-inf")
 
     def _header(self) -> str:
@@ -125,12 +126,13 @@ class TapoPanTilt:
             return await self._position(client)
 
     async def move(self, direction: CameraDirection) -> CameraPosition:
-        if self._lock.locked() or time.monotonic() - self._last_move < self.interval_s:
+        if self._move_lock.locked() or time.monotonic() - self._last_move < self.interval_s:
             raise PanTiltBusy("A camera step is already in progress.")
         offsets = {"left": (-self.pan_step, 0), "right": (self.pan_step, 0),
                    "up": (0, self.tilt_step), "down": (0, -self.tilt_step)}
         dx, dy = offsets[direction]
-        async with self._lock, self._client() as client:
+        # Reserve the manual step while it waits behind a position read.
+        async with self._move_lock, self._lock, self._client() as client:
             position = await self._position(client)
             target = CameraPosition(pan=max(-1, min(1, position.pan + dx)), tilt=max(-1, min(1, position.tilt + dy)))
             if target != position:

@@ -250,17 +250,17 @@ export function CameraPanel({ inventory, incidents, incidentsAvailable, alert, e
       )}
       {error && <p className="watch-notice" role="alert">{error}</p>}
       <CameraScreen inventory={inventory} incidents={incidents} incidentsAvailable={incidentsAvailable}
-        alert={alert} editing={Boolean(editor)} controller={<>
-          <CameraPanTilt key={liveStream ?? `offline:${cameraKey}`} id={liveCamera?.id} />
-          {liveCamera && (
-            <div className="watch-controller-options" role="group" aria-label="Preview overlays">
-              <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
-                checked={aesthetic} onChange={toggleAesthetic} />
-              <CameraSwitch label="Development overlay" description="Show person boxes, confidence and diagnostic labels."
-                checked={development} onChange={() => setDevelopmentStream(development ? null : liveStream)} />
-            </div>
-          )}
-        </>}>
+        alert={alert} editing={Boolean(editor)}
+        controller={<CameraPanTilt key={liveStream ?? `offline:${cameraKey}`} id={liveCamera?.id}
+          pollIntervalMs={liveCamera?.position_poll_interval_ms}/>}
+        previewOptions={liveCamera && (
+          <div className="watch-controller-options" role="group" aria-label="Preview overlays">
+            <CameraSwitch label="Aesthetic overlay" description="Show brief arrivals and live object or badge cues."
+              checked={aesthetic} onChange={toggleAesthetic} />
+            <CameraSwitch label="Development overlay" description="Show person boxes, confidence and diagnostic labels."
+              checked={development} onChange={() => setDevelopmentStream(development ? null : liveStream)} />
+          </div>
+        )}>
         {liveCamera ? (
           <CameraPreview key={cameraKey} camera={liveCamera} detectPeople={detectPeople} drill={drill}
             checkWeapon={checkWeapon} review={review.review} onObject={review.onObject}

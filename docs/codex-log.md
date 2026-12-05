@@ -24,6 +24,7 @@ it becomes a slide.
 | 2026-12-04 | Bella | Give the camera the Surveillance workspace | Moved the live counters to Agent decisions and added camera status and incident overlays to the fullscreen viewer | Yes |
 | 2026-12-05 | Bella | Split the camera workspace into a controller and live view | Added a collapsible left-hand pan and tilt pad with preview switches beside the camera picture, including in fullscreen | Yes |
 | 2026-12-05 | Bella | Lower the camera directional pad | Centered the pad in the left controller panel with a small downward offset | Yes |
+| 2026-12-05 | Bella | Show live camera and physical controller feedback | Added measured camera pan and tilt, directional changes, and a read-only stick display for controllers connected to the computer. Covered camera readback and concurrent manual steps with backend tests. | Yes |
 
 Good Codex tasks for this repo (each has a test to verify it):
 - Implement `/api/video.mjpg` from `perception.snapshot()` and a `<VideoPanel>` component
