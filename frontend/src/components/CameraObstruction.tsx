@@ -4,12 +4,12 @@ import type { CameraDetections } from "../lib/types";
 
 type Point = { x: number; y: number };
 type Zone = { left: number; top: number; right: number; bottom: number };
-type Box = CameraDetections["people"][number]["box"];
 type Verdict = NonNullable<CameraDetections["badge_verdict"]>;
 type Reading = { verdict: Verdict; lastSeen: boolean };
-type Track = { box: Box; inside: boolean; entered: boolean; seenAt: number; verdict: Verdict };
+type Track = { box: Zone; touching: boolean; entered: boolean; seenAt: number; verdict: Verdict };
 
 const lastSeenMs = 6000;
+const continuityMs = 1800;
 
 function savedZone(key: string): Zone | null {
   try {
@@ -21,15 +21,45 @@ function savedZone(key: string): Zone | null {
   return null;
 }
 
-function insideZone(detections: CameraDetections, box: Box, zone: Zone) {
-  const [left, top, right, bottom] = box;
-  const x = (left + right) / 2 / detections.width;
-  const y = (top + bottom) / 2 / detections.height;
-  return x >= zone.left && x <= zone.right && y >= zone.top && y <= zone.bottom;
+function horizontalOverlap(a: Zone, b: Zone) {
+  return Math.min(a.right, b.right) - Math.max(a.left, b.left);
 }
 
-function overlaps(a: Box, b: Box) {
-  return Math.max(a[0], b[0]) < Math.min(a[2], b[2]) && Math.max(a[1], b[1]) < Math.min(a[3], b[3]);
+function verticalOverlap(a: Zone, b: Zone) {
+  return Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+}
+
+function touchingZone(box: Zone, zone: Zone) {
+  // An occluded person's visible box can shrink back toward the edge of the screen.
+  const width = Math.min(box.right - box.left, zone.right - zone.left);
+  const height = Math.min(box.bottom - box.top, zone.bottom - zone.top);
+  return horizontalOverlap(box, zone) >= width * .18 && verticalOverlap(box, zone) >= height * .12;
+}
+
+function partlyHidden(box: Zone, previous: Track, zone: Zone) {
+  const height = box.bottom - box.top;
+  return previous.entered && horizontalOverlap(box, zone) > 0
+    && verticalOverlap(box, zone) >= -.75 * height
+    && (height <= .7 * (previous.box.bottom - previous.box.top) || !previous.touching);
+}
+
+function matchTracks(boxes: Zone[], previous: Track[], now: number) {
+  const pairs = previous.flatMap(track => now - track.seenAt > continuityMs ? [] : boxes.flatMap(box => {
+    const width = Math.min(box.right - box.left, track.box.right - track.box.left);
+    if (verticalOverlap(box, track.box) <= 0 || horizontalOverlap(box, track.box) < -.3 * width) return [];
+    const dx = (box.left + box.right - track.box.left - track.box.right) / 2;
+    const dy = (box.top + box.bottom - track.box.top - track.box.bottom) / 2;
+    return [{ box, track, shift: Math.hypot(dx, dy * .35) }];
+  })).sort((a, b) => a.shift - b.shift);
+  const matched = new Map<Zone, Track>();
+  const used = new Set<Track>();
+  for (const { box, track } of pairs) {
+    if (!matched.has(box) && !used.has(track)) {
+      matched.set(box, track);
+      used.add(track);
+    }
+  }
+  return { matched, used };
 }
 
 export function useCameraObstruction(cameraId: string, detections: CameraDetections | null) {
@@ -38,39 +68,47 @@ export function useCameraObstruction(cameraId: string, detections: CameraDetecti
   const [editing, setEditing] = useState(false);
   const [corner, setCorner] = useState<Point | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
-  const track = useRef<Track | null>(null);
+  const tracks = useRef<Track[]>([]);
 
   useEffect(() => {
-    track.current = null;
+    tracks.current = [];
     setReading(null);
   }, [zone, editing]);
 
   useEffect(() => {
-    if (!zone || editing || !detections || detections.people.length > 1) {
-      track.current = null;
+    if (!zone || editing) {
+      tracks.current = [];
       setReading(null);
       return;
     }
     const now = performance.now();
-    const previous = track.current;
-    const person = detections.people[0];
-    if (person) {
-      const continuing = previous && now - previous.seenAt <= 1000 && overlaps(previous.box, person.box);
-      const inside = insideZone(detections, person.box, zone);
-      const entered = inside && !!continuing && (!previous.inside || previous.entered);
-      const verdict = detections.badge_verdict ?? "unknown";
-      track.current = { box: person.box, inside, entered, seenAt: now, verdict };
-      setReading(entered ? { verdict, lastSeen: false } : null);
-      return;
-    }
-    const remaining = previous ? previous.seenAt + lastSeenMs - now : 0;
-    if (previous?.entered && remaining > 0) {
-      setReading({ verdict: previous.verdict, lastSeen: true });
-      const timeout = window.setTimeout(() => setReading(null), remaining);
+    const boxes = detections?.people.map(({ box: [left, top, right, bottom] }) => ({
+      left: left / detections.width, top: top / detections.height,
+      right: right / detections.width, bottom: bottom / detections.height,
+    })) ?? [];
+    const observedVerdict = boxes.length === 1 ? detections?.badge_verdict : null;
+    const { matched, used } = matchTracks(boxes, tracks.current, now);
+    const visible = boxes.map(box => {
+      const previous = matched.get(box);
+      const touching = touchingZone(box, zone);
+      const entered = !!previous &&
+        ((touching && (!previous.touching || previous.entered)) || partlyHidden(box, previous, zone));
+      const verdict = observedVerdict && observedVerdict !== "unknown" ? observedVerdict
+        : previous?.verdict ?? "unknown";
+      return { box, touching, entered, seenAt: now, verdict };
+    });
+    const missing = tracks.current.filter(track => !used.has(track) &&
+      now - track.seenAt < (track.entered ? lastSeenMs : continuityMs));
+    tracks.current = [...visible, ...missing];
+    const priority = { unauthorized: 2, unknown: 1, authorized: 0 };
+    const alert = tracks.current.filter(track => track.entered)
+      .sort((a, b) => priority[b.verdict] - priority[a.verdict] || b.seenAt - a.seenAt)[0];
+    const lastSeen = !!alert && !visible.includes(alert);
+    setReading(alert ? { verdict: alert.verdict, lastSeen } : null);
+    if (lastSeen) {
+      const timeout = window.setTimeout(() => setReading(null), alert.seenAt + lastSeenMs - now);
       return () => window.clearTimeout(timeout);
     }
-    track.current = null;
-    setReading(null);
   }, [detections, editing, zone]);
 
   function save(value: Zone | null) {
@@ -114,7 +152,7 @@ export function CameraObstruction({ obstruction, width, height }: {
   const person = reading?.verdict === "unauthorized" ? "Unauthorized person"
     : reading?.verdict === "authorized" ? "Authorized person" : "Unverified person";
   const label = editing ? "Obstructed view"
-    : reading?.lastSeen ? `${person} last seen at obstruction` : `${person} entered obstructed area`;
+    : reading?.lastSeen ? `${person} last seen at obstruction` : `${person} at obstruction`;
 
   function onClick(event: MouseEvent<SVGSVGElement>) {
     const matrix = event.currentTarget.getScreenCTM();
