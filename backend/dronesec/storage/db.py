@@ -9,11 +9,19 @@ from typing import Any
 from sqlalchemy import JSON, Float, Integer, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from ..models import Adaptation, Feedback, Incident
+from ..models import Adaptation, Feedback, Incident, SavedCamera
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class CameraRow(Base):
+    __tablename__ = "cameras"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    ip: Mapped[str] = mapped_column(String, unique=True)
+    username: Mapped[str] = mapped_column(String)
 
 
 class MissionRow(Base):
@@ -71,6 +79,21 @@ class Store:
             Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
         self.engine = create_engine(url, future=True)
         Base.metadata.create_all(self.engine)
+
+    def cameras(self) -> list[SavedCamera]:
+        with Session(self.engine) as s:
+            return [SavedCamera.model_validate(row, from_attributes=True)
+                    for row in s.scalars(select(CameraRow).order_by(CameraRow.name, CameraRow.id))]
+
+    def save_camera(self, camera: SavedCamera) -> None:
+        with Session(self.engine) as s, s.begin():
+            s.merge(CameraRow(**camera.model_dump()))
+
+    def remove_camera(self, camera_id: str) -> None:
+        with Session(self.engine) as s, s.begin():
+            camera = s.get(CameraRow, camera_id)
+            if camera is not None:
+                s.delete(camera)
 
     # missions
     def mission_started(self, mission_id: str, name: str, mode: str) -> None:

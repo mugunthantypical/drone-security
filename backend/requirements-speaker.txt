@@ -1,0 +1,3 @@
+# Optional local talk channel for the Tapo speaker. Laptop playback uses the bundled clips.
+pytapo>=3.4.43,<4
+imageio-ffmpeg>=0.6,<1

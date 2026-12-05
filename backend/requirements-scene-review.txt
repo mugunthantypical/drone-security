@@ -1,0 +1,2 @@
+# Optional OpenAI image review from the fixed-camera dashboard.
+openai>=2.0,<4

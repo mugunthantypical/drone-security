@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +17,14 @@ from pydantic import BaseModel
 from ..config import resolve_path
 from ..models import Feedback, FeedbackVerdict
 from ..runtime import Runtime, build
+from ..vision.bubble_reference import BubbleReference
+from ..vision.camera_appearance import CameraAppearanceCheck
+from ..vision.camera_detection import CameraDetector
+from ..vision.camera_drill import CameraDrill
+from ..vision.cameras import CameraManager
+from ..vision.prop_appearance import PropAppearance
+from ..vision.scene_review import SceneReviewer
+from .camera import camera_router
 
 
 class StartRequest(BaseModel):
@@ -30,10 +39,37 @@ class FeedbackRequest(BaseModel):
 
 def create_app(rt: Runtime | None = None) -> FastAPI:
     rt = rt or build(scenario=os.environ.get("DRONESEC_SCENARIO"), video=os.environ.get("DRONESEC_VIDEO"))
-    app = FastAPI(title="Drone Security Agent", version="0.1.0")
+    cameras = CameraManager(rt.store, **rt.settings.get("camera", {}))
+    drill_settings = rt.settings.get("camera_drill")
+    drill = (CameraDrill(rt.agent.risk.registry, rt.settings["vision"]["aruco_dict"], **drill_settings)
+             if drill_settings else None)
+    camera_detector = CameraDetector(model=rt.settings["vision"]["model"], drill=drill,
+                                     **rt.settings.get("camera_detection", {}))
+    appearance = None
+    if cfg := rt.settings.get("camera_appearance"):
+        reference = BubbleReference(resolve_path(cfg["reference_dir"])) if cfg.get("reference_dir") else None
+        appearance = CameraAppearanceCheck(PropAppearance(resolve_path(cfg["model"]), cfg.get("cpu_threads", 4)),
+                                           cfg["confidence"], cfg["sample_s"], reference)
+    scene_review = (SceneReviewer(camera_detector, appearance, **rt.settings["scene_review"])
+                    if rt.settings.get("scene_review") else None)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            await cameras.start()
+            yield
+        finally:
+            if scene_review:
+                await scene_review.close()
+            if appearance:
+                await appearance.close()
+            await cameras.close()
+
+    app = FastAPI(title="Drone Security Agent", version="0.1.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=rt.settings["api"]["cors_origins"],
                        allow_methods=["*"], allow_headers=["*"])
     app.state.rt = rt
+    app.include_router(camera_router(cameras, camera_detector, drill, appearance, scene_review))
 
     @app.get("/api/status")
     async def status():
@@ -131,5 +167,4 @@ def create_app(rt: Runtime | None = None) -> FastAPI:
         finally:
             rt.bus.drop(q)
 
-    # TODO(phase2): GET /api/video.mjpg -> annotated frames from perception.snapshot()
     return app

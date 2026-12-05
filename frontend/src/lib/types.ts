@@ -63,3 +63,70 @@ export interface BusEvent {
   data: Record<string, any>;
   ts: number;
 }
+
+export interface NearbyCamera {
+  ip: string;
+  name: string;
+}
+
+export interface CameraSettings extends NearbyCamera {
+  username: string;
+  password?: string;
+}
+
+export interface CameraStatus extends Omit<CameraSettings, "password"> {
+  id: string;
+  state: "disconnected" | "connecting" | "live" | "offline" | "error";
+  message: string;
+  stream_id: string | null;
+}
+
+export interface CameraDetections {
+  stream_id: string;
+  width: number;
+  height: number;
+  people: { box: [number, number, number, number]; confidence: number }[];
+  arrival?: { count: number; already_in_view: boolean } | null;
+  drill?: {
+    zone: string;
+    prop_visible: boolean;
+    badges: DrillBadge[];
+  } | null;
+}
+
+export type CameraDirection = "left" | "right" | "up" | "down";
+export type VoiceCue = "entry" | "bubble_gun";
+export interface CameraVoiceStatus {
+  linked: boolean;
+  window_s: number;
+}
+export interface CameraPosition {
+  pan: number;
+  tilt: number;
+}
+
+export interface CameraAppearance {
+  stream_id: string;
+  possible_weapon: boolean;
+  bubble_gun?: boolean;
+}
+
+export type SceneLabel = "squid_game_mask" | "badge" | "toy_gun" | "bubble_gun" | "gun_shaped_object";
+export type CameraReviewMode = "off" | "standard" | "pulse";
+
+export interface CameraSceneReview {
+  stream_id: string;
+  state: "watching" | "reviewing" | "reviewed" | "unavailable";
+  labels: SceneLabel[];
+  captured_at?: number | null;
+  detail?: string | null;
+  needs_key?: boolean;
+  queued?: boolean;
+}
+
+export interface DrillBadge {
+  person_index: number;
+  status: "authorized" | "unverified" | "unregistered";
+  marker_id: number | null;
+  reason: "allowed" | "wrong_zone" | "unknown" | "missing" | "ambiguous";
+}

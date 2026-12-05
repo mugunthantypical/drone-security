@@ -6,9 +6,89 @@ from __future__ import annotations
 
 import time
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class SavedCamera(BaseModel):
+    id: str
+    name: str
+    ip: str
+    username: str
+
+
+CameraDirection = Literal["left", "right", "up", "down"]
+VoiceCue = Literal["entry", "bubble_gun"]
+
+
+class CameraVoiceStatus(BaseModel):
+    linked: bool
+    window_s: float
+
+
+class CameraMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direction: CameraDirection
+
+
+class CameraPosition(BaseModel):
+    pan: float = Field(ge=-1, le=1)
+    tilt: float = Field(ge=-1, le=1)
+
+
+class PersonDetection(BaseModel):
+    box: tuple[float, float, float, float]
+    confidence: float
+
+
+class AuthStatus(str, Enum):
+    AUTHORIZED = "authorized"      # registered badge, allowed in this zone
+    UNREGISTERED = "unregistered"  # badge seen, but unknown or not allowed here
+    UNVERIFIED = "unverified"      # no badge seen (NOT the same as unauthorized)
+
+
+class DrillBadge(BaseModel):
+    person_index: int
+    status: AuthStatus
+    reason: Literal["allowed", "wrong_zone", "unknown", "missing", "ambiguous"]
+    marker_id: int | None
+
+
+class CameraDrillResult(BaseModel):
+    zone: str
+    prop_visible: bool
+    badges: list[DrillBadge]
+
+
+class CameraArrival(BaseModel):
+    count: int
+    already_in_view: bool
+
+
+class CameraDetections(BaseModel):
+    stream_id: str
+    width: int
+    height: int
+    people: list[PersonDetection]
+    drill: CameraDrillResult | None = None
+    arrival: CameraArrival | None = None
+
+
+class CameraAppearance(BaseModel):
+    stream_id: str
+    possible_weapon: bool
+    bubble_gun: bool = False
+
+
+class CameraSceneReview(BaseModel):
+    stream_id: str
+    state: Literal["watching", "reviewing", "reviewed", "unavailable"]
+    labels: list[str] = Field(default_factory=list)
+    captured_at: float | None = None
+    detail: str | None = None
+    needs_key: bool = False
+    queued: bool = False
 
 
 class AgentState(str, Enum):
@@ -25,12 +105,6 @@ class AgentState(str, Enum):
     COMPLETED = "COMPLETED"
     ABORTED = "ABORTED"
     EMERGENCY = "EMERGENCY"
-
-
-class AuthStatus(str, Enum):
-    AUTHORIZED = "authorized"      # registered badge, allowed in this zone
-    UNREGISTERED = "unregistered"  # badge seen, but unknown or not allowed here
-    UNVERIFIED = "unverified"      # no badge seen (NOT the same as unauthorized)
 
 
 class Severity(str, Enum):

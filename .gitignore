@@ -12,5 +12,7 @@ data/evidence/*
 data/videos/*
 !data/videos/.gitkeep
 data/markers/
+data/models/
 *.pt
 .idea/
+/bubble toy/

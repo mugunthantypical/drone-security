@@ -17,7 +17,7 @@ underneath all of it.
 cd backend
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pytest                                               # 28 tests
+pytest                                               # backend tests
 python -m dronesec sim --scenario full_demo          # one headless patrol, events printed
 python -m dronesec adapt-demo                        # mission → feedback → mission: watch CP-B adapt
 python -m dronesec serve                             # API on :8000, docs at /docs
@@ -37,6 +37,74 @@ and the "Next patrol plan" table updates. `rm data/dronesec.db` resets learned s
 Scenarios (`config/scenarios.yaml`): `intrusion`, `unverified`, `loitering`,
 `unregistered`, `authorized`, `full_demo`, `quiet`. Pick one with
 `python -m dronesec serve --scenario intrusion`.
+
+## Low-latency Tapo camera preview
+
+The **Cameras** panel works with Tapo models that offer the local RTSP substream. The TC41 was used for live verification. Each saved camera has a connection indicator. Select a camera to see its live feed while the patrol runs in `sim`.
+
+1. From `backend/`, install `python -m pip install -r requirements-camera.txt` in the backend virtual environment.
+2. Use the existing Camera Account for a shared camera. For a new camera, open its settings in the Tapo app and create a streaming login under **Advanced Settings → Camera Account**. Find the camera's LAN IP under **Device Info**. [Tapo setup instructions](https://www.tp-link.com/us/support/faq/2680/)
+3. On the same LAN, open the [local dashboard](http://localhost:5173/) and select **Add camera**. Choose a nearby camera or enter its IP. Enter that device's Camera Account login, matching the username's capitalization, then select **Save & connect**.
+
+By default, the backend remembers logins in memory until it exits. The camera reconnects after a power cycle and the browser can be refreshed. To remember logins across backend restarts, set `DRONESEC_VAULT_PASSPHRASE` to a strong personal passphrase before starting the backend and use the same value on each launch. This opts into encrypted storage in `~/.dronesec/encrypted.sqlite3` on Windows, macOS and Linux. If upgrading from the OS keyring, open **Edit camera** and enter the existing password once. If the camera's IP changes, select **Edit camera** and enter or discover the new address. Leave the password blank to reuse the saved login. **Remove** deletes the saved camera and its credential from the laptop.
+
+[`TapoCameraSource`](backend/dronesec/vision/tapo.py) opens `/stream2` with a single FFmpeg decoder thread. It implements the [`CameraSource`](backend/dronesec/vision/camera.py) interface used by `CameraFeed`. Each camera has one capture shared by all dashboard viewers. The feed holds only the newest JPEG and wakes viewers as soon as it arrives. Camera and retry settings are in [`config/settings.yaml`](config/settings.yaml). See the [Tapo preview agent skill](.agents/skills/tapo-low-latency-preview/SKILL.md) for reuse, verification, and troubleshooting.
+
+### Camera preview and controls
+
+**Aesthetic overlay** shows a brief label when the local person count increases. It also labels a bubble-gun match, a possible weapon, or a badge access alert at the lower edge of the video. The arrival label fades after 2.4 seconds. The browser remembers this switch. **Development overlay** independently shows YOLO boxes, confidence and diagnostic badge labels. Both switches control the display. The monitoring controls are inside **Camera settings**.
+
+The four **Pan / tilt** arrows move a compatible camera one step. A local agent can use the same `move_camera_view` operation. Get the saved camera ID from `GET /api/cameras`, read its normalized position with `GET /api/cameras/{id}/pan-tilt`, and send a direction with `POST /api/cameras/{id}/pan-tilt` and JSON such as `{"direction":"left"}`. Supported directions are `left`, `right`, `up` and `down`. The response is the accepted destination. Read the position again after the camera settles to verify movement. The TC41 uses its saved Camera Account and local ONVIF port 2020. [Tapo ONVIF setup](https://www.tp-link.com/us/support/faq/2680/)
+
+### Camera voice test
+
+Open **Camera settings → Voice test**, choose **Laptop speaker** or **Camera speaker**, and select **Start voice test**. The entry warning plays immediately. Show the blue bubble gun within 60 seconds for one spoken exercise response. A match during the entry line is remembered. **Play bubble-gun line** previews the second line directly. **Stop test** ends the session. If the camera is offline, **Play entry line** and **Play bubble-gun line** are available on the laptop. The two bundled OpenAI-generated recordings play locally. Replaying them costs zero tokens.
+
+For the TC41 speaker, install `python -m pip install -r requirements-speaker.txt` in the backend environment. Choose **Camera speaker**, enter the TP-Link ID password used to sign into the Tapo app, and select **Connect speaker**. The backend verifies the talk channel over the LAN and remembers the password using the selected storage mode. The camera’s RTSP Camera Account continues to handle video. If the device declines the talk channel, check third-party compatibility in the Tapo app and close any active Talk session. [PyTapo speaker playback](https://github.com/JurajNyiri/pytapo#two-way-audio-and-native-webrtc)
+
+The second recording opens with “This is a drill.” Both outputs play recordings only. Emergency services receive no notification.
+
+### Local person detection
+
+Install `python -m pip install -r requirements-detection.txt` in the backend virtual environment. Open a live camera in the dashboard. Enable **Development overlay** to inspect person detections. **Room access** can read badges while the overlay is off. The first run downloads the `yolo11n.pt` weights. Run it once with internet before using the dashboard offline. [Ultralytics prediction guide](https://docs.ultralytics.com/modes/predict/)
+
+The preview samples the selected camera's latest frame locally. Video keeps playing while YOLO works. By default, YOLO uses a 512-pixel input and needs 45% confidence to show a new person. For up to 0.85 seconds after a strong detection, a box that overlaps the previous one can stay visible at 30% confidence. The diagnostic box clears when YOLO loses the person. Adjust these thresholds under `camera_detection` in [settings.yaml](config/settings.yaml).
+
+For a doorway test, frame the head and torso of someone standing at the entrance. Try a side turn, then step completely out of view. These two checks exercise partial views and confirm that the box clears on exit. Frigate also uses recent scores to judge weak detections in video. [Frigate object score filters](https://docs.frigate.video/configuration/object_filters/)
+
+### Untagged toy-gun check
+
+In the backend virtual environment, run `python scripts/setup_prop_appearance.py` from `backend/` once with internet access. The script downloads the ONNX weights, checks their SHA-256 digest, and writes them to `data/models/` under the repository root. The CPU ONNX Runtime in `requirements-detection.txt` runs inference locally. Older installations can use the OpenCV fallback. The model card lists Apache-2.0 and the exported model metadata lists AGPL-3.0. The setup script fetches the weights separately. [Pinned model release](https://huggingface.co/ECE-Software/t1-weapon-fp32/tree/c7a093b53e59ce25abac9d35aa4fc1122915832f)
+
+Open a live Tapo camera with **Weapon check on**. Place the untagged toy in view. When the model finds a gun-shaped object, the preview shows **Possible weapon · review**. The cue applies to the whole scene, including objects on a table. It works with person labels and room access checks switched off.
+
+For the specific bubble gun, place reference photos in the optional `bubble toy/` folder at the repository root. The camera compares the current view with those photos locally. The more specific **Bubble gun · Photo match** takes precedence when both checks match. Each new local reading streams directly to the dashboard. On the supplied photos, the general detector flagged the two side views and missed the front and top views.
+
+The reference matcher recognized all four enrolled views and 16 resized, rotated test images placed on another background. It also rejected the 22 control images tested. With each angle withheld in turn, it recognized two of the four at 1280 pixels. Include reference photos from the front, top and both sides. In a live TC41 test, the local match was intermittent. OpenAI identified the bubble gun in one snapshot and returned broader toy or gun-shaped labels in others.
+
+The local model flagged two cap-pistol photos in a small test. It missed the colorful water and foam blasters and produced no cue for a power drill or hair dryer. Appearance alone can match a toy replica, a real firearm, or a similar-looking object. Try the actual toy at the intended camera distance and compare it with an empty table and everyday lookalikes. Click **Weapon check on** to pause this check.
+
+### OpenAI snapshot review
+
+Install `python -m pip install -r requirements-scene-review.txt` in the backend environment. In **Camera settings**, select **Send snapshots to OpenAI** for the chosen camera. If prompted, enter your OpenAI API key on localhost and select **Save API key**. The backend uses the same session or encrypted storage as the camera. You can also configure `OPENAI_API_KEY` in the project’s `.env` file.
+
+The camera sends one snapshot when the person count increases, a new gun-like shape appears, or a change in the scene settles. An unchanged view sends no further images. The default eight-second interval limits routine and repeated object uploads. A newly detected object can capture its original frame immediately after a routine snapshot. If a review is in flight, the backend retains one priority snapshot. An explicit operator capture has first priority. A weaker local match can trigger snapshot review without displaying a weapon cue. In a test, both a bubble gun and a household drill fell into that range. These thresholds are in `config/settings.yaml`. Use `OPENAI_SCENE_MODEL` to override the cloud model.
+
+The timestamped **OpenAI** row in **Camera settings** lists reported items such as a Squid Game-style mask, badge, bubble gun, toy-like gun, or gun-shaped object. These labels describe the reviewed image. If an object was already on the table when you enabled review, select **Check this frame**. The button captures the current frame immediately and shows its timestamp while the cloud review runs. Select **Stop OpenAI snapshots** to stop sending new images. The dashboard starts in local-only mode. Changing cameras or reloading the page clears cloud opt-in.
+
+**Pulse** in **Camera settings** opts the selected camera into faster review with one switch. It captures the first changed frame, uses a two-second interval for routine scene changes and requests priority processing for the configured model. A steady scene generates no additional uploads. If the provider explicitly rejects the tier parameter, the client uses standard processing. Turning Pulse off restores the previous review setting. **Stop OpenAI snapshots** returns to local-only operation. A submitted request may finish. The backend can submit a queued browser snapshot only while its original opt-in session is polling. [OpenAI processing tiers](https://openai.com/api-fast-mode/)
+
+### Room access and optional prop tag
+
+In **Camera settings**, enable **YOLO** and **Room access** for the camera pointed at the entrance. The browser remembers which cameras use room access. Its entire view represents the restricted room. **Print badges and tag** opens a printable sheet. Wear one badge at chest height and face it toward the camera. [Open the marker sheet on localhost](http://localhost:5173/camera-markers.html)
+
+Staff badge **8** is cleared for this room. Visitor badge **9** has lobby clearance only. A missing badge or one that could belong to either of two people leaves access **unverified**. The normal view shows **No room clearance** for a wrong-zone badge and **Unregistered badge** for an unknown badge. Cleared, missing and ambiguous badges produce no access alert. **Development overlay** also shows the separate printed prop tag. [Doorway camera walkthrough](docs/demo-script.md#fixed-camera-doorway-check)
+
+### Taking the cameras out
+
+The laptop and cameras need to reach each other on a local network. They can use different Wi-Fi bands on the same LAN. A phone hotspot works if both the laptop and cameras join it and it allows devices to talk to each other. The TC41 needs 2.4 GHz. Switch the camera's network in the Tapo app if **Network Connection → Switch Wi-Fi** is available on its firmware. After moving, edit the saved IP if it changed. [Tapo Wi-Fi switching guide](https://tapo.com/en/faqs/how-to-switch-wi-fi-for-tapo-camera-in-the-tapo-app) · [TC41 specifications](https://static.tp-link.com/upload/product-overview/2024/202405/20240522/TC41%201.0_Datasheet.pdf#page=5)
+
+For repeated trips, put the laptop and cameras on a travel router's Wi-Fi. Set up its 2.4 GHz network and reserve an IP for each camera once. The cameras can use the same Wi-Fi and IPs at each venue, with the phone hotspot supplying internet to the router if needed. Local video can run on the router's LAN without internet.
 
 ## Real hardware
 

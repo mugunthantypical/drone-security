@@ -16,7 +16,7 @@ priorities from operator feedback. Built to be safe first, explainable second, c
 | Badges / checkpoints | **ArUco** `DICT_4X4_50` (badges 0-39, checkpoints 40-49) | More robust at distance and angle than QR, built into OpenCV contrib. |
 | Decision logic | **Deterministic state machine + weighted rules** | Testable, explainable, safe. Judges can see why every alert happened. |
 | Adaptation | Bounded per-checkpoint **priority** and **threshold offset** from feedback | Visible improvement across missions, no retraining, can't run away. |
-| OpenAI | Codex for building; optional LLM **incident summary** (off by default) | An LLM never touches flight control. It only rewrites the explanation for humans. |
+| OpenAI | Optional incident summaries and opt-in fixed-camera snapshot review | The image reviewer returns object labels for the captured frame. Flight remains under the mission agent and its safety guard. |
 | Notifications | Console + laptop alarm + **Telegram** | Telegram is free, instant and works on any phone. Twilio voice is a stretch goal. |
 | Storage | SQLite + SQLAlchemy, evidence on disk | Zero setup. |
 
@@ -47,6 +47,8 @@ priorities from operator feedback. Built to be safe first, explainable second, c
 commands. The only motor commands are (1) moves listed in the mission YAML, (2) the
 inverse of moves already executed (return to base), (3) takeoff/land/emergency. Every
 one passes `SafetyGuard`. No pursuit, ever.
+
+The fixed-camera dashboard exposes `move_camera_view` in the localhost OpenAPI schema. It reads the saved Tapo's ONVIF position and moves one pan or tilt step. An operator can request the same movement through the dashboard or a local agent. [Fixed-camera setup and controls](README.md#camera-preview-and-controls)
 
 ## Module map (`backend/dronesec/`)
 
