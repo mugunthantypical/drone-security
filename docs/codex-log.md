@@ -5,6 +5,7 @@ it becomes a slide.
 
 | Date | Who | Task given to Codex | What it produced / fixed | Kept? |
 |---|---|---|---|---|
+| 2026-12-05 | Team | Review the branch against the camera-first demo brief | Mapped the missing doorway timer, incident routing and secondary-view handoff to repo files and rehearsal checks in DEMO-TODO.md | Yes |
 | 2026-12-04 | Arvind | Prepare TT router setup before losing Wi-Fi | Added offline ESP32 switch and charging instructions plus a grounded SDK battery and router setup utility | Yes |
 | 2026-12-04 | Arvind | Simplify camera login across teammates’ laptops | Replaced OS keyring setup with session logins and optional passphrase-encrypted storage | Yes |
 | 2026-12-03 | Arvind | Test spoken entry and bubble-gun warnings | Two prerecorded OpenAI announcements, a one-shot local toy trigger, laptop playback and an authenticated TC41 speaker option | Yes |

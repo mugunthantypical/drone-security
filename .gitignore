@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+venv/
 node_modules/
 dist/
 data/dronesec.db
@@ -13,4 +14,5 @@ data/videos/*
 data/markers/
 data/models/
 *.pt
+.idea/
 /bubble toy/
