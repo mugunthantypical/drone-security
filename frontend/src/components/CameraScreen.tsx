@@ -153,7 +153,7 @@ export function CameraScreen({ inventory, incidents, incidentsAvailable, editing
           <WorkspaceIcon name="hidePanel" size={18}/>
         </button>
       </header>
-      <div className="watch-controller-body">{controller}</div>
+      {controller}
     </aside>
     <div className="watch-camera-view">
       {children}

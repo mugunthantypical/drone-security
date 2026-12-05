@@ -154,6 +154,7 @@
 .watch-screen[data-controller-open="false"] { grid-template-columns: minmax(0, 1fr); }
 
 .watch-controller {
+  --controller-inset: clamp(8px, 1.5vw, 20px);
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--line);
@@ -161,7 +162,14 @@
   color: var(--ink);
 }
 
+.watch-controller:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+}
+
 .watch-controller-header {
+  align-self: start;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -178,8 +186,14 @@
   border-radius: 6px;
 }
 .watch-controller-header button:hover { background: var(--track); }
-.watch-controller-body { display: grid; gap: 18px; padding: 18px clamp(8px, 1.5vw, 20px); }
+.watch-controller > .camera-ptz {
+  grid-row: 2;
+  padding: 24px var(--controller-inset) 0;
+}
 .watch-controller-options {
+  grid-row: 3;
+  align-self: end;
+  margin: 12px var(--controller-inset);
   display: grid;
   gap: 2px;
   padding-top: 12px;
@@ -767,7 +781,7 @@
 }
 
 @media (max-width: 540px) {
+  .watch-controller { --controller-inset: 7px; }
   .watch-controller-header { padding-inline: 8px 2px; }
-  .watch-controller-body { padding: 12px 7px; }
   .watch-controller-options .watch-switch { font-size: .75rem; }
 }
