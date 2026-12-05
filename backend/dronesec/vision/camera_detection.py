@@ -120,22 +120,28 @@ class CameraDetector:
     def _predict(self, history: _RecentPeople, jpeg: bytes, frame_time: float, drill: bool) -> CameraDetections | None:
         import cv2
         import numpy as np
-        from ultralytics import YOLO
 
         frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
         if frame is None:
             return None
-        if self._yolo is None:
-            self._yolo = YOLO(self.model)
-        result = self._yolo.predict(frame, classes=[0], imgsz=self.image_size, conf=self.continuation_confidence,
-                                    device=self.device, verbose=False)[0]
+        candidates = self.predict_people(frame, confidence=self.continuation_confidence)
         height, width = frame.shape[:2]
-        candidates = [] if result.boxes is None else [
-            PersonDetection(box=box, confidence=confidence)
-            for box, confidence in zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist())
-        ]
         people = history.select(candidates, frame_time, self.confidence, self.continuation_s, self.match_iou)
         detections = CameraDetections(stream_id=history.stream_id, width=width, height=height, people=people)
         if drill and self.drill is not None:
             detections.drill = self.drill.assess(frame, people)
         return detections
+
+    def predict_people(self, frame, *, confidence: float | None = None) -> list[PersonDetection]:
+        """Detect people in a decoded BGR image. Use each detector from one worker at a time."""
+        if self._yolo is None:
+            from ultralytics import YOLO
+
+            self._yolo = YOLO(self.model)
+        threshold = self.confidence if confidence is None else confidence
+        result = self._yolo.predict(frame, classes=[0], imgsz=self.image_size, conf=threshold,
+                                    device=self.device, verbose=False)[0]
+        return [] if result.boxes is None else [
+            PersonDetection(box=box, confidence=confidence)
+            for box, confidence in zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist())
+        ]
