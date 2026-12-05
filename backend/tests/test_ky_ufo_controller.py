@@ -91,7 +91,7 @@ def test_stick_input_ramps_and_releases_without_carrying_over_old_input():
     axes = [state.frame({"w", "d", "up", "right"}, set())[0] for _ in range(13)]
     assert axes[0] == (132, 132, 132, 132)
     assert axes[4] == (148, 148, 148, 148)
-    assert axes[-1] == (156, 168, 164, 174)
+    assert axes[-1] == (156, 176, 164, 174)
     assert state.frame({"s", "a"}, set())[0] == CENTERED
     assert state.frame({"s", "a"}, set())[0] == (128, 128, 124, 124)
     assert state.frame(set(), set())[0] == CENTERED
@@ -158,10 +158,10 @@ def test_l_never_sends_one_key_action_even_with_v_held():
 
 
 def test_arrow_keys_reach_wider_range_with_throttle_and_yaw_centered():
-    for key, target in (("up", (128, 168, 128, 128)), ("down", (128, 97, 128, 128)),
+    for key, target in (("up", (128, 176, 128, 128)), ("down", (128, 97, 128, 128)),
                         ("left", (97, 128, 128, 128)), ("right", (156, 128, 128, 128))):
         state = controller.BenchCommands()
-        for _ in range(10):
+        for _ in range(12):
             axes, flag, _ = state.frame({key}, set())
         assert axes == target and flag == 0
         assert state.frame({"up", "down"}, set())[:2] == (CENTERED, 0)
@@ -271,7 +271,8 @@ def test_forward_pitch_stays_at_target_for_sustained_hold_until_release():
     state = controller.BenchCommands()
     samples = [state.frame({"up"}, set(), now=tick * 0.05) for tick in range(201)]
     assert samples[0][:2] == ((128, 132, 128, 128), 0)
-    assert all(axes == (128, 168, 128, 128) and flag == 0 for axes, flag, _ in samples[9:])
+    assert samples[10][:2] == ((128, 172, 128, 128), 0)
+    assert all(axes == (128, 176, 128, 128) and flag == 0 for axes, flag, _ in samples[11:])
     assert state.frame(set(), set(), now=10.05)[:2] == (CENTERED, 0)
 
 

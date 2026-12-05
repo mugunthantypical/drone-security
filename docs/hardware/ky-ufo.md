@@ -28,7 +28,7 @@ For a powered bench test with the propellers removed, launch the script with `--
 | W / S | Throttle up to 164 / down to 89 |
 | A / D | Yaw left to 78 / right to 174 |
 | Q / E | Replay a measured left / right turn after the G/T startup sequence |
-| ↑ / ↓ | Pitch forward to 168 / back to 97 |
+| ↑ / ↓ | Pitch forward to 176 / back to 97 |
 | M while holding ↑ | Mark the first visible slowdown for the forward-hold timer |
 | ← / → | Roll left to 97 / right to 156 |
 | Hold V | Request downward throttle to 82 with pitch, roll and yaw centered |
@@ -38,7 +38,7 @@ For a powered bench test with the propellers removed, launch the script with `--
 | L | Disabled. Displays a status message |
 | Space / Esc | Request motor cutoff and end the session |
 
-Held inputs move up to four stick units per 50 ms frame. From center, **↑** reaches 168 in ten frames. **↓**, **←**, and **→** reach their limits within eight frames, **W/S** within ten, **V** within twelve and **A/D** within thirteen. **A/D** use 65% of the configured yaw travel. **V** uses 60% of the downward throttle travel. Releasing a manually held input centers its axis on the next frame. The controller has no altitude or touchdown feedback. Physical response at the stronger **V** setting still needs verification.
+Held inputs move up to four stick units per 50 ms frame. From center, **↑** reaches 176 in twelve frames. **↓**, **←**, and **→** reach their limits within eight frames, **W/S** within ten, **V** within twelve and **A/D** within thirteen. **A/D** use 65% of the configured yaw travel. **V** uses 60% of the downward throttle travel. Releasing a manually held input centers its axis on the next frame. The controller has no altitude or touchdown feedback. Actual forward speed at 176 still needs a flight measurement.
 
 ### Showing people in the camera preview
 

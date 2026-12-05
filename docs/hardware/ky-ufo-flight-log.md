@@ -59,13 +59,15 @@ The operator repeated the test and saw **TX pitch** start at 128, reach 168, and
 
 ## Forward-distance trials
 
-The operator deferred the tape measurements. When testing resumes, record one row per **↑** hold, starting from a settled hover at a similar height and charge. Take the start and end readings directly below the same point on the aircraft at keypress and release. The optional **M** mark is the time when the operator first noticed a slowdown. Leave that cell blank for an unmarked trial. Forward distance is the end tape reading minus the start reading. [Tape setup and timing instructions](ky-ufo.md#measuring-forward-distance)
+Record one row per **↑** hold, starting from a settled hover at a similar height and charge. Take the start and end readings directly below the same point on the aircraft at keypress and release. The optional **M** mark is the time when the operator first noticed a slowdown. Leave that cell blank for an unmarked trial. Forward distance is the end tape reading minus the start reading. [Tape setup and timing instructions](ky-ufo.md#measuring-forward-distance)
 
 | Trial | Battery condition | Time to slowdown mark (s) | Full ↑ hold (s) | Start (cm) | End (cm) | Forward distance (cm) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | | | | | | |
+| 1 | Unknown | | 6.26 | | | About 100, operator estimate |
 | 2 | | | | | | |
 | 3 | | | | | | |
+
+In trial 1 the operator reported difficulty controlling the drone and poor forward response while holding **↑**. The controller showed a 6.26-second hold. The Tapo live view was checked afterward, so the flight path and displacement could not be measured from it. The run is excluded from the 2 m calibration.
 
 ## Latched manual descent
 
